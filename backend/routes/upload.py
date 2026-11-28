@@ -11,7 +11,9 @@ Supported formats:
   - .txt / .md / .text — read as UTF-8 plain text
 """
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+
+from dependencies import CurrentUser, get_current_user
 
 router = APIRouter()
 
@@ -19,7 +21,10 @@ MAX_BYTES = 5 * 1024 * 1024  # 5 MB hard cap
 
 
 @router.post("")
-async def upload_reference(file: UploadFile = File(...)):
+async def upload_reference(
+    file: UploadFile = File(...),
+    _current_user: CurrentUser = Depends(get_current_user),
+):
     """Extract plain text from an uploaded reference document."""
     raw = await file.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:

@@ -3,11 +3,16 @@ agent_service.py
 ----------------
 Orchestrates the agentic document generation loop using LangChain.
 
+Architecture:
+  - Skills (semantic layer): YAML files in backend/skills/ declare name,
+    description (injected into system prompt), and which tools they expose.
+  - Tools (execution layer): Python functions in backend/tools/ registered
+    via @tool decorator. The agent binds only tools declared in loaded skills.
+
 Flow:
-  1. Send user request to the LLM along with tool definitions.
-  2. The LLM calls tools iteratively (plan â†’ write sections â†’ finalize).
-  3. Each tool call / result is yielded as an SSE event so the frontend
-     can display live progress.
+  1. Agent loads all skill YAMLs at startup, builds system prompt + tool list.
+  2. LLM calls tools iteratively (plan -> write sections -> finalize).
+  3. Each tool call / result is yielded as an SSE event for the frontend.
   4. When finalize_document is called the assembled Markdown is yielded
      as a "complete" event.
 """
@@ -23,59 +28,37 @@ from langchain_core.messages import (
     ToolMessage,
 )
 
+import tools.document_tools  # noqa: F401 - triggers @tool registration
 from services.llm_service import get_llm
-from tools.document_tools import DocumentBuilder, execute_tool, get_tool_definitions
-
-# ---------------------------------------------------------------------------
-# Agent system prompt
-# ---------------------------------------------------------------------------
-
-SYSTEM_PROMPT = """\
-You are an expert professional document writer and formatter. \
-Your goal is to produce comprehensive, polished, and beautifully structured documents.
-
-## STRICT PROCESS â€” follow this order:
-1. Call `plan_document_outline` FIRST to define every section.
-2. Call `write_section` for EVERY section in the outline â€” do not skip any.
-3. Call `finalize_document` LAST to compile the complete document.
-
-## WRITING REQUIREMENTS:
-- Every section must be **comprehensive** (300â€“600 words minimum).
-- Use rich Markdown inside every section's content field:
-  - `###` subheadings to break up long sections
-  - **bold** for key terms and emphasis
-  - *italic* for secondary emphasis, terminology, or titles
-  - Bullet lists (`-`) for unordered items
-  - Numbered lists (`1.`) for sequential steps or ranked items
-  - Markdown tables (`| Header | Header |\\n|---|---|`) for comparative/tabular data
-  - Blockquotes (`> text`) for key insights, quotes, callouts, warnings, or tips
-  - ` ```code``` ` blocks for any technical content or examples
-- Maintain a consistent, appropriate tone throughout (matching the requested style).
-- Include concrete examples, data, and actionable recommendations where relevant.
-- After writing ALL sections, you MUST call `finalize_document` â€” never stop without it.
-"""
+from skills._loader import load_skills, build_system_prompt, collect_tool_names
+from tools._registry import get_definitions, execute
+from tools.document_tools import DocumentBuilder
 
 
 # ---------------------------------------------------------------------------
-# Agent service
+# Agent
 # ---------------------------------------------------------------------------
 
 
-class DocumentAgentService:
+class DocumentAgent:
     MAX_ITERATIONS = 30
 
     def __init__(self) -> None:
+        skills = load_skills()
+        self._system_prompt = build_system_prompt(skills)
+        tool_names = collect_tool_names(skills)
         llm = get_llm()
-        self.model = llm.bind_tools(get_tool_definitions())
+        self.model = llm.bind_tools(get_definitions(tool_names))
 
-    async def generate(
+    async def run(
         self,
         title: str,
         document_type: str,
         topic: str,
         style: str,
-        additional_instructions: str | None,
+        additional_instructions: str | None = None,
         reference_content: str | None = None,
+        url_reference: str | None = None,
     ) -> AsyncGenerator[dict, None]:
         """Yield SSE event dicts as the agent builds the document."""
 
@@ -94,9 +77,16 @@ class DocumentAgentService:
             else ""
         )
 
+        url_block = (
+            f"\n\n---\n## URL REFERENCE\nThe user has provided the following URL as a reference. "
+            f"Call the `fetch_webpage` tool with this URL before writing content:\n{url_reference}\n---"
+            if url_reference
+            else ""
+        )
+
         user_message = (
             f"Create a **{style}** *{document_type}* document titled: \"{title}\".\n\n"
-            f"Topic / Description:\n{topic}{extra}{reference_block}\n\n"
+            f"Topic / Description:\n{topic}{extra}{reference_block}{url_block}\n\n"
             "Remember the required process:\n"
             "1. Plan the full outline first.\n"
             "2. Write every section with rich, detailed Markdown content.\n"
@@ -104,7 +94,7 @@ class DocumentAgentService:
         )
 
         messages: list = [
-            SystemMessage(content=SYSTEM_PROMPT),
+            SystemMessage(content=self._system_prompt),
             HumanMessage(content=user_message),
         ]
 
@@ -112,7 +102,7 @@ class DocumentAgentService:
             response: AIMessage = await self.model.ainvoke(messages)
             messages.append(response)
 
-            # No tool calls â†’ agent finished (or gave up early)
+            # No tool calls -> agent finished (or gave up early)
             if not response.tool_calls:
                 if not builder.finalized:
                     yield {"type": "complete", "document": builder.compile_document()}
@@ -120,33 +110,26 @@ class DocumentAgentService:
 
             for tool_call in response.tool_calls:
                 name: str = tool_call["name"]
-                args: dict[str, Any] = tool_call["args"]  # already a parsed dict
+                args: dict[str, Any] = tool_call["args"]
                 call_id: str = tool_call["id"]
 
-                # Stream tool call event to frontend
                 yield {"type": "tool_call", "name": name, "args": _safe_args(name, args)}
 
-                result_str, event = execute_tool(name, args, builder)
+                result_str, event = execute(name, args, builder)
 
                 if event:
                     yield event
 
-                yield {
-                    "type": "tool_result",
-                    "name": name,
-                    "result": result_str[:300],
-                }
+                yield {"type": "tool_result", "name": name, "result": result_str[:300]}
 
-                messages.append(
-                    ToolMessage(content=result_str, tool_call_id=call_id)
-                )
+                messages.append(ToolMessage(content=result_str, tool_call_id=call_id))
 
                 # Stop as soon as the document is finalized
                 if name == "finalize_document" and builder.finalized:
                     yield {"type": "complete", "document": builder.final_document}
                     return
 
-        # Safety net â€” compile whatever was written if not yet finalized
+        # Safety net - compile whatever was written if not yet finalized
         if not builder.finalized:
             yield {"type": "complete", "document": builder.compile_document()}
 
@@ -161,11 +144,17 @@ def _safe_args(name: str, args: dict[str, Any]) -> dict[str, Any]:
     safe: dict[str, Any] = {}
     for key, value in args.items():
         if isinstance(value, str) and len(value) > 200:
-            safe[key] = value[:200] + "â€¦"
+            safe[key] = value[:200] + "..."
         elif key == "sections" and isinstance(value, list):
-            safe[key] = [
-                {"id": s.get("id"), "heading": s.get("heading")} for s in value
-            ]
+            safe[key] = [{"id": s.get("id"), "heading": s.get("heading")} for s in value]
         else:
             safe[key] = value
     return safe
+
+
+# ---------------------------------------------------------------------------
+# Backward-compat alias used by routes/generate.py
+# ---------------------------------------------------------------------------
+
+DocumentAgent.generate = DocumentAgent.run  # type: ignore[attr-defined]
+DocumentAgentService = DocumentAgent

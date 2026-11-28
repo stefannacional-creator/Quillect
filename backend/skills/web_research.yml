@@ -1,0 +1,10 @@
+name: web_research
+description: |
+  When the user provides a URL as a reference, use the fetch_webpage tool to
+  retrieve the full text content of that page before writing any sections.
+  Treat the fetched content as supplementary reference material — use the key
+  facts, structure, and terminology from the page to enrich the document.
+  If fetch_webpage returns an error, acknowledge it and continue generating
+  from the topic description alone.
+tools:
+  - fetch_webpage

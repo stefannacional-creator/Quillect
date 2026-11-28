@@ -1,130 +1,101 @@
 "use client";
 
-import { Bot, ListOrdered, PenLine, PackageCheck } from "lucide-react";
-import { type AgentEvent } from "@/utils/api";
+import { Bot, ListOrdered, PackageCheck, PenLine } from "lucide-react";
+import type { ReactNode } from "react";
+
+import { Card, badgeStyles } from "@/components/ui";
+import type { AgentEvent } from "@/lib/api";
+import { cn } from "@/lib/cn";
 
 interface Props {
   events: AgentEvent[];
   generating: boolean;
 }
 
-// ── Helpers ────────────────────────────────────────────────────────────────
-
-function toolLabel(name: string): string {
-  return name.replace(/_/g, " ");
-}
+const toolStyles: Record<string, { icon: ReactNode; tone: "primary" | "success" | "accent" }> = {
+  plan_document_outline: { icon: <ListOrdered className="h-3.5 w-3.5" />, tone: "primary" },
+  write_section: { icon: <PenLine className="h-3.5 w-3.5" />, tone: "success" },
+  finalize_document: { icon: <PackageCheck className="h-3.5 w-3.5" />, tone: "accent" },
+};
 
 function ToolBadge({ name }: { name: string }) {
-  const map: Record<string, { icon: React.ReactNode; cls: string }> = {
-    plan_document_outline: {
-      icon: <ListOrdered className="w-3.5 h-3.5" />,
-      cls: "text-blue-400 bg-blue-950/60 border-blue-800/50",
-    },
-    write_section: {
-      icon: <PenLine className="w-3.5 h-3.5" />,
-      cls: "text-emerald-400 bg-emerald-950/60 border-emerald-800/50",
-    },
-    finalize_document: {
-      icon: <PackageCheck className="w-3.5 h-3.5" />,
-      cls: "text-amber-400 bg-amber-950/60 border-amber-800/50",
-    },
-  };
-  const style = map[name] ?? {
-    icon: <Bot className="w-3.5 h-3.5" />,
-    cls: "text-slate-400 bg-slate-800 border-slate-700",
-  };
+  const style = toolStyles[name] ?? { icon: <Bot className="h-3.5 w-3.5" />, tone: "primary" as const };
   return (
-    <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-medium ${style.cls}`}
-    >
+    <span className={cn(badgeStyles(style.tone), "capitalize")}>
       {style.icon}
-      {toolLabel(name)}
+      {name.replace(/_/g, " ")}
     </span>
   );
 }
-
-// ── Event row ─────────────────────────────────────────────────────────────
 
 function EventRow({ event }: { event: AgentEvent }) {
   if (event.type === "tool_call" && event.name) {
     const args = event.args as Record<string, unknown> | undefined;
     const subtitle =
       event.name === "write_section"
-        ? (args?.heading as string) ?? ""
+        ? ((args?.heading as string) ?? "")
         : event.name === "plan_document_outline"
-        ? `${(args?.sections as unknown[])?.length ?? 0} sections`
-        : "";
+          ? `${(args?.sections as unknown[])?.length ?? 0} sections`
+          : "";
 
     return (
-      <div className="flex items-start gap-2 py-2">
+      <li className="flex items-center gap-2 py-2">
         <ToolBadge name={event.name} />
-        {subtitle && (
-          <span className="text-xs text-slate-500 mt-0.5 truncate">
-            {subtitle}
-          </span>
-        )}
-      </div>
+        {subtitle && <span className="truncate text-xs text-muted">{subtitle}</span>}
+      </li>
     );
   }
 
   if (event.type === "outline_planned") {
-    const sections = event.sections as Array<{ id: string; heading: string }>;
+    const sections = (event.sections as Array<{ id: string; heading: string }>) ?? [];
     return (
-      <ol className="ml-2 pl-3 border-l border-slate-700 space-y-0.5 pb-1">
-        {sections?.map((s, i) => (
-          <li key={s.id ?? i} className="text-xs text-slate-500">
-            {i + 1}.&nbsp;{s.heading}
-          </li>
-        ))}
-      </ol>
+      <li className="py-2">
+        <ol className="ml-2 space-y-0.5 border-l-2 border-border pl-3">
+          {sections.map((section, index) => (
+            <li key={section.id ?? index} className="text-xs text-muted">
+              {index + 1}. {section.heading}
+            </li>
+          ))}
+        </ol>
+      </li>
     );
   }
 
   return null;
 }
 
-// ── Main component ─────────────────────────────────────────────────────────
-
 export default function AgentLog({ events, generating }: Props) {
-  const visible = events.filter(
-    (e) => e.type === "tool_call" || e.type === "outline_planned"
-  );
+  const visible = events.filter((e) => e.type === "tool_call" || e.type === "outline_planned");
 
   return (
-    <div className="bg-slate-800/40 border border-slate-700/50 rounded-xl p-4">
-      {/* Header */}
-      <div className="flex items-center gap-2 mb-3">
-        <Bot className="w-4 h-4 text-indigo-400" />
-        <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-          Agent Activity
-        </h3>
+    <Card className="p-4">
+      <div className="mb-2 flex items-center gap-2">
+        <Bot className="h-4 w-4 text-primary" />
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-subtle">Agent activity</h2>
         {generating && (
-          <div className="ml-auto flex items-center gap-1">
+          <span className="ml-auto flex items-center gap-1" aria-label="Working">
             {[0, 1, 2].map((i) => (
-              <div
+              <span
                 key={i}
-                className="w-1.5 h-1.5 bg-indigo-400 rounded-full pulse-dot"
+                className="pulse-dot h-1.5 w-1.5 rounded-full bg-primary"
                 style={{ animationDelay: `${i * 0.18}s` }}
               />
             ))}
-          </div>
+          </span>
         )}
       </div>
 
-      {/* Event list */}
-      <div className="max-h-72 overflow-y-auto">
+      <div className="max-h-72 overflow-y-auto" aria-live="polite">
         {visible.length === 0 ? (
-          <p className="text-xs text-slate-600 py-1">
-            Waiting for agent to start…
-          </p>
+          <p className="py-1 text-xs text-muted">Waiting for the agent to start...</p>
         ) : (
-          <div className="divide-y divide-slate-700/30">
-            {visible.map((event, i) => (
-              <EventRow key={i} event={event} />
+          <ul className="divide-y divide-border">
+            {visible.map((event, index) => (
+              <EventRow key={index} event={event} />
             ))}
-          </div>
+          </ul>
         )}
       </div>
-    </div>
+    </Card>
   );
 }

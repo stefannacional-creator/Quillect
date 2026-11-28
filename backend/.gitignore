@@ -44,3 +44,4 @@ desktop.ini
 *.pem
 .vercel
 coverage/
+.claude/

@@ -33,7 +33,7 @@ Document_Generation/
     ├── src/
     │   ├── app/page.tsx          # Main page
     │   ├── components/           # DocumentForm, DocumentPreview, AgentLog
-    │   └── utils/api.ts          # All fetch calls to the backend
+    │   └── lib/api.ts            # All fetch calls to the backend
     └── next.config.mjs           # Proxies /api/* to the backend
 ```
 
@@ -94,3 +94,44 @@ The Next.js dev server proxies all `/api/*` requests to `http://localhost:8000` 
 2. Optionally attach a reference file (PDF, DOCX, TXT, or Markdown) — its text is extracted and passed to the agent as context
 3. Click **Generate Document** — the agent streams its progress live (outline → sections → finalize)
 4. Click **Download PDF** to get a styled PDF of the finished document
+
+## Document Vault
+
+Quillect now includes a Supabase-backed document vault around the generator:
+
+- Supabase Auth gates `/dashboard`, `/inventory`, and `/inventory/new`.
+- Generated documents are saved to the `documents` table and private `documents` storage bucket at `{user_id}/{document_id}.md`.
+- The backend exposes `/api/auth/*`, `/api/documents/*`, `/api/dashboard/stats`, `/api/generate/*`, and `/api/upload-reference`.
+- Apply `supabase/schema.sql` in Supabase, then create a private Storage bucket named `documents`.
+
+Required frontend env:
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
+BACKEND_URL=http://localhost:8000
+```
+
+Required backend env:
+
+```bash
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_ANON_KEY=your-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+SUPABASE_JWT_SECRET=your-jwt-secret
+SUPABASE_STORAGE_BUCKET=documents
+CORS_ORIGINS=http://localhost:3000
+```
+
+### Google sign-in
+
+In Supabase, enable the Google provider under **Authentication -> Providers** and add your Google OAuth client id/secret. Add this redirect URL to Supabase **Authentication -> URL Configuration -> Redirect URLs**:
+
+```text
+http://localhost:3000/auth/callback
+```
+
+Email confirmation and password-reset links use the same `/auth/callback` URL, so no extra redirect URL is needed. Re-run `supabase/schema.sql` to add the trigger that creates a profile for every new user. Run the backend auth tests with `cd backend && uv run --with pytest python -m pytest tests`.
+
+For production, set `NEXT_PUBLIC_SITE_URL` to your deployed frontend origin and add the matching `/auth/callback` URL to the Supabase redirect allow list.

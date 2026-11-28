@@ -1,12 +1,19 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Newsreader } from "next/font/google";
 import "./globals.css";
+import Providers from "@/components/providers/Providers";
+import { themeInitScript } from "@/components/providers/ThemeProvider";
 
-const inter = Inter({ subsets: ["latin"] });
+const sans = Inter({ subsets: ["latin"], variable: "--font-sans" });
+const serif = Newsreader({
+  subsets: ["latin"],
+  variable: "--font-serif",
+  style: ["normal", "italic"],
+});
 
 export const metadata: Metadata = {
-  title: "Document Generator Agent",
-  description: "AI-powered agentic document generator using Grok / LLaMA",
+  title: "Quillect",
+  description: "AI-powered agentic document generation powered by Grok / LLaMA",
 };
 
 export default function RootLayout({
@@ -15,8 +22,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="h-full">
-      <body className={`${inter.className} h-full`}>{children}</body>
+    // suppressHydrationWarning: the init script sets data-theme before React runs.
+    <html lang="en" className={`${sans.variable} ${serif.variable} h-full`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="min-h-full">
+        <Providers>{children}</Providers>
+      </body>
     </html>
   );
 }

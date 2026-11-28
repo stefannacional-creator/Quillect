@@ -17,12 +17,16 @@ RUN pip install --no-cache-dir \
     "langchain-xai>=0.2.0" \
     "python-dotenv>=1.0.0" \
     "pydantic>=2.0.0" \
+    "python-jose[cryptography]>=3.3.0" \
     "xhtml2pdf>=0.2.16" \
     "markdown>=3.6" \
     "python-multipart>=0.0.9" \
     "pypdf>=4.0.0" \
     "python-docx>=1.1.0" \
-    "supabase>=2.0.0"
+    "supabase>=2.0.0" \
+    "pyyaml>=6.0" \
+    "httpx>=0.27.0" \
+    "beautifulsoup4>=4.12.0"
 
 COPY . .
 

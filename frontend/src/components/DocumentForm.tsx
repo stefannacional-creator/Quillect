@@ -1,8 +1,23 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Paperclip, Sparkles, X, ChevronDown } from "lucide-react";
-import { uploadReference } from "@/utils/api";
+import { useEffect, useRef, useState } from "react";
+import { Link2, Paperclip, Sparkles, Square, X } from "lucide-react";
+
+import {
+  Alert,
+  Button,
+  Card,
+  Field,
+  Input,
+  Segmented,
+  Select,
+  Spinner,
+  Textarea,
+} from "@/components/ui";
+import { uploadReference } from "@/lib/api";
+import { parseTags } from "@/lib/format";
+import { loadGenerateDraft, saveGenerateDraft } from "@/lib/generate-draft";
+import type { DocumentStatus } from "@/lib/types";
 
 export interface FormData {
   title: string;
@@ -10,11 +25,15 @@ export interface FormData {
   topic: string;
   style: string;
   additional_instructions: string;
+  tags: string[];
+  status: DocumentStatus;
   reference_content?: string;
+  url_reference?: string;
 }
 
 interface Props {
   onGenerate: (data: FormData) => void;
+  onStop: () => void;
   generating: boolean;
 }
 
@@ -33,37 +52,82 @@ const DOCUMENT_TYPES = [
   "Product Specification",
 ];
 
-const STYLES = [
-  "professional",
-  "academic",
-  "technical",
-  "persuasive",
-  "casual",
-];
+const STYLES = ["professional", "academic", "technical", "persuasive", "casual"].map((value) => ({
+  value,
+  label: value,
+}));
 
-export default function DocumentForm({ onGenerate, generating }: Props) {
-  const [form, setForm] = useState<FormData>({
-    title: "",
-    document_type: "Business Report",
-    topic: "",
-    style: "professional",
-    additional_instructions: "",
-  });
+const SAVE_OPTIONS = [
+  { value: "draft", label: "Save as draft" },
+  { value: "published", label: "Publish" },
+] as const;
 
+const initialForm: FormData = {
+  title: "",
+  document_type: "Business Report",
+  topic: "",
+  style: "professional",
+  additional_instructions: "",
+  tags: [],
+  status: "draft",
+};
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <fieldset className="space-y-4">
+      <legend className="mb-1 text-xs font-semibold uppercase tracking-wider text-subtle">
+        {title}
+      </legend>
+      {children}
+    </fieldset>
+  );
+}
+
+export default function DocumentForm({ onGenerate, onStop, generating }: Props) {
+  const [form, setForm] = useState<FormData>(initialForm);
+  const [tagsInput, setTagsInput] = useState("");
   const [referenceFile, setReferenceFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [restored, setRestored] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  // Restore an unfinished draft once, after mount (sessionStorage isn't available during SSR).
+  useEffect(() => {
+    const draft = loadGenerateDraft();
+    if (!draft) {
+      setRestored(true);
+      return;
+    }
+    const { tagsInput: savedTags, ...fields } = draft;
+    setForm((current) => ({ ...current, ...fields }));
+    setTagsInput(savedTags ?? "");
+    setRestored(true);
+  }, []);
+
+  useEffect(() => {
+    if (!restored) return;
+    saveGenerateDraft({
+      title: form.title,
+      document_type: form.document_type,
+      topic: form.topic,
+      style: form.style,
+      additional_instructions: form.additional_instructions,
+      tagsInput,
+      status: form.status === "published" ? "published" : "draft",
+      url_reference: form.url_reference,
+    });
+  }, [form, tagsInput, restored]);
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
     if (!file) return;
     setReferenceFile(file);
     setUploadError(null);
     setUploading(true);
     try {
       const text = await uploadReference(file);
-      setForm((f) => ({ ...f, reference_content: text }));
+      setForm((current) => ({ ...current, reference_content: text }));
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : "Upload failed.");
       setReferenceFile(null);
@@ -75,187 +139,173 @@ export default function DocumentForm({ onGenerate, generating }: Props) {
   const removeFile = () => {
     setReferenceFile(null);
     setUploadError(null);
-    setForm((f) => ({ ...f, reference_content: undefined }));
+    setForm((current) => ({ ...current, reference_content: undefined }));
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
     if (!form.title.trim() || !form.topic.trim()) return;
-    onGenerate(form);
+    onGenerate({ ...form, tags: parseTags(tagsInput) });
   };
 
-  const field =
-    "w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500 transition-colors";
+  const set = <K extends keyof FormData>(key: K, value: FormData[K]) =>
+    setForm((current) => ({ ...current, [key]: value }));
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="bg-slate-800/40 border border-slate-700/50 rounded-xl p-5 space-y-4"
-    >
-      <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-        Document Settings
-      </h2>
-
-      {/* Title */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">
-          Document Title
-        </label>
-        <input
-          type="text"
-          value={form.title}
-          onChange={(e) => setForm({ ...form, title: e.target.value })}
-          placeholder="e.g. Q3 Performance Analysis Report"
-          className={field}
-          required
-        />
-      </div>
-
-      {/* Document type */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">
-          Document Type
-        </label>
-        <div className="relative">
-          <select
-            value={form.document_type}
-            onChange={(e) =>
-              setForm({ ...form, document_type: e.target.value })
-            }
-            className={`${field} appearance-none pr-8`}
-          >
-            {DOCUMENT_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" />
-        </div>
-      </div>
-
-      {/* Style pills */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">
-          Writing Style
-        </label>
-        <div className="flex gap-2 flex-wrap">
-          {STYLES.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setForm({ ...form, style: s })}
-              className={`px-3 py-1 rounded-full text-xs font-medium border transition-all ${
-                form.style === s
-                  ? "bg-indigo-600 border-indigo-500 text-white shadow-md shadow-indigo-900/40"
-                  : "bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500 hover:text-slate-300"
-              }`}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Topic */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">
-          Topic / Description
-        </label>
-        <textarea
-          value={form.topic}
-          onChange={(e) => setForm({ ...form, topic: e.target.value })}
-          placeholder="Describe what the document should cover in detail. The more context you provide, the better the output."
-          rows={5}
-          className={`${field} resize-none`}
-          required
-        />
-      </div>
-
-      {/* Additional instructions */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">
-          Additional Instructions{" "}
-          <span className="text-slate-600">(optional)</span>
-        </label>
-        <textarea
-          value={form.additional_instructions}
-          onChange={(e) =>
-            setForm({ ...form, additional_instructions: e.target.value })
-          }
-          placeholder="e.g. Include a risk analysis section, use Chicago citation style…"
-          rows={2}
-          className={`${field} resize-none`}
-        />
-      </div>
-
-      {/* Reference file upload */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">
-          Reference Document{" "}
-          <span className="text-slate-600">(optional — PDF, DOCX, TXT, MD)</span>
-        </label>
-
-        {!referenceFile ? (
-          <label className="flex items-center gap-2 w-full cursor-pointer border border-dashed border-slate-600 hover:border-indigo-500 rounded-lg px-3 py-2.5 text-sm text-slate-500 hover:text-slate-300 transition-colors">
-            <Paperclip className="w-4 h-4 flex-shrink-0" />
-            <span>{uploading ? "Uploading…" : "Click to attach a reference file"}</span>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".pdf,.docx,.txt,.md,.text"
-              onChange={handleFileChange}
-              disabled={uploading || generating}
-              className="sr-only"
-            />
-          </label>
-        ) : (
-          <div className="flex items-center justify-between gap-2 bg-indigo-950/40 border border-indigo-500/40 rounded-lg px-3 py-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <Paperclip className="w-4 h-4 text-indigo-400 flex-shrink-0" />
-              <span className="text-sm text-indigo-300 truncate">{referenceFile.name}</span>
-              {form.reference_content && (
-                <span className="text-xs text-slate-500 flex-shrink-0">
-                  ({Math.round(form.reference_content.length / 1000)}k chars)
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={removeFile}
+    <Card>
+      <form onSubmit={handleSubmit} className="space-y-7">
+        <Section title="Basics">
+          <Field label="Title">
+            <Input
+              required
+              value={form.title}
+              onChange={(event) => set("title", event.target.value)}
+              placeholder="e.g. Q3 Performance Analysis"
               disabled={generating}
-              className="text-slate-500 hover:text-slate-300 flex-shrink-0"
-              aria-label="Remove file"
+            />
+          </Field>
+          <Field label="Document type">
+            <Select
+              value={form.document_type}
+              onChange={(event) => set("document_type", event.target.value)}
+              disabled={generating}
             >
-              <X className="w-4 h-4" />
-            </button>
+              {DOCUMENT_TYPES.map((type) => (
+                <option key={type}>{type}</option>
+              ))}
+            </Select>
+          </Field>
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium text-fg" id="style-label">
+              Writing style
+            </p>
+            <Segmented
+              label="Writing style"
+              value={form.style}
+              options={STYLES}
+              onChange={(value) => set("style", value)}
+              disabled={generating}
+            />
           </div>
-        )}
+        </Section>
 
-        {uploadError && (
-          <p className="text-xs text-red-400">{uploadError}</p>
-        )}
-      </div>
+        <Section title="Content">
+          <Field label="Topic" hint="The more context you give, the better the draft.">
+            <Textarea
+              required
+              rows={5}
+              value={form.topic}
+              onChange={(event) => set("topic", event.target.value)}
+              placeholder="Describe what the document should cover."
+              disabled={generating}
+            />
+          </Field>
+          <Field label="Extra instructions" note="(optional)">
+            <Textarea
+              rows={2}
+              value={form.additional_instructions}
+              onChange={(event) => set("additional_instructions", event.target.value)}
+              placeholder="e.g. Include a risk section; use Chicago citations."
+              disabled={generating}
+            />
+          </Field>
+        </Section>
 
-      {/* Submit */}
-      <button
-        type="submit"
-        disabled={generating || !form.title.trim() || !form.topic.trim()}
-        className="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 disabled:bg-slate-800 disabled:text-slate-600 disabled:cursor-not-allowed text-white font-medium py-2.5 rounded-lg text-sm transition-all shadow-lg shadow-indigo-900/30 disabled:shadow-none"
-      >
+        <Section title="References">
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium text-fg">
+              Reference file <span className="font-normal text-subtle">(PDF, DOCX, TXT, MD)</span>
+            </p>
+            {referenceFile ? (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary-soft px-3 py-2.5">
+                <div className="flex min-w-0 items-center gap-2 text-sm text-primary">
+                  <Paperclip className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{referenceFile.name}</span>
+                  {uploading ? (
+                    <Spinner className="h-3.5 w-3.5" />
+                  ) : (
+                    form.reference_content && (
+                      <span className="shrink-0 text-xs text-muted">
+                        {Math.max(1, Math.round(form.reference_content.length / 1000))}k chars
+                      </span>
+                    )
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={removeFile}
+                  disabled={generating}
+                  aria-label="Remove file"
+                  className="rounded p-1 text-muted hover:text-fg disabled:opacity-50"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-border-strong px-3 py-3 text-sm text-muted transition-colors focus-within:border-primary hover:border-primary hover:text-fg">
+                <Paperclip className="h-4 w-4 shrink-0" />
+                {uploading ? "Uploading..." : "Attach a reference file"}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".pdf,.docx,.txt,.md,.text"
+                  onChange={handleFileChange}
+                  disabled={uploading || generating}
+                  className="sr-only"
+                />
+              </label>
+            )}
+            {uploadError && <Alert tone="danger">{uploadError}</Alert>}
+          </div>
+
+          <Field label="Reference URL" note="(optional)">
+            <Input
+              type="url"
+              icon={<Link2 />}
+              placeholder="https://example.com/article"
+              value={form.url_reference ?? ""}
+              onChange={(event) => set("url_reference", event.target.value || undefined)}
+              disabled={generating}
+            />
+          </Field>
+        </Section>
+
+        <Section title="Save options">
+          <Field label="Tags" note="(comma-separated)">
+            <Input
+              value={tagsInput}
+              onChange={(event) => setTagsInput(event.target.value)}
+              placeholder="notes, api, planning"
+              disabled={generating}
+            />
+          </Field>
+          <Segmented
+            label="Save status"
+            layout="grid"
+            value={form.status === "published" ? "published" : "draft"}
+            options={SAVE_OPTIONS}
+            onChange={(value) => set("status", value)}
+            disabled={generating}
+          />
+        </Section>
+
         {generating ? (
-          <>
-            <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-            Generating document…
-          </>
+          <Button variant="secondary" size="lg" className="w-full" onClick={onStop} icon={<Square className="h-3.5 w-3.5 fill-current" />}>
+            Stop generating
+          </Button>
         ) : (
-          <>
-            <Sparkles className="w-4 h-4" />
-            Generate Document
-          </>
+          <Button
+            type="submit"
+            size="lg"
+            className="w-full"
+            disabled={uploading || !form.title.trim() || !form.topic.trim()}
+            icon={<Sparkles className="h-4 w-4" />}
+          >
+            Generate document
+          </Button>
         )}
-      </button>
-    </form>
+      </form>
+    </Card>
   );
 }

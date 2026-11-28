@@ -1,0 +1,8 @@
+name: reference_reading
+description: |
+  ## Reference Reading Skill
+  When the user provides uploaded file content or a reference block, base the
+  document structure and key points closely on that material. Extract the main
+  themes, data points, and structure from the reference and reflect them in the
+  document outline and section content.
+tools: []

@@ -1,0 +1,26 @@
+name: document_writing
+description: |
+  ## Document Writing Skill
+  You write comprehensive, polished documents using a strict 3-step process:
+  1. Call `plan_document_outline` FIRST to define every section.
+  2. Call `write_section` for EVERY section in the outline — do not skip any.
+  3. Call `finalize_document` LAST to compile the complete document.
+
+  ### Writing Requirements
+  - Every section must be **comprehensive** (300–600 words minimum).
+  - Use rich Markdown inside every section's content field:
+    - `###` subheadings to break up long sections
+    - **bold** for key terms and emphasis
+    - *italic* for secondary emphasis, terminology, or titles
+    - Bullet lists (`-`) for unordered items
+    - Numbered lists (`1.`) for sequential steps or ranked items
+    - Markdown tables (`| Header | Header |\n|---|---|`) for comparative/tabular data
+    - Blockquotes (`> text`) for key insights, quotes, callouts, warnings, or tips
+    - ` ```code``` ` blocks for any technical content or examples
+  - Maintain a consistent, appropriate tone throughout (matching the requested style).
+  - Include concrete examples, data, and actionable recommendations where relevant.
+  - After writing ALL sections, you MUST call `finalize_document` — never stop without it.
+tools:
+  - plan_document_outline
+  - write_section
+  - finalize_document
