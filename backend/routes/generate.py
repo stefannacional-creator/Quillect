@@ -2,9 +2,7 @@ import json
 import asyncio
 import logging
 import os
-from typing import Any, Optional
-
-logger: logging.Logger = logging.getLogger(__name__)
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
@@ -15,6 +13,8 @@ from services.agent_service import DocumentAgentService
 from services.billing_service import BillingService
 from services.pdf_service import markdown_to_pdf
 from services.storage_service import save_document
+
+logger: logging.Logger = logging.getLogger(__name__)
 
 router = APIRouter()
 

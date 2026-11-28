@@ -28,3 +28,13 @@ build-backend = "hatchling.build"
 
 [tool.uv]
 package = false
+
+[tool.ruff]
+line-length = 100
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+# Errors, pyflakes and warnings. Style-only rules (import order, quotes, ...) are left out
+# on purpose so the lint gate only fails on real problems.
+select = ["E", "F", "W"]
+ignore = ["E501"]
