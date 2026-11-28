@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import Any, AsyncGenerator
 
+from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import (
     AIMessage,
     HumanMessage,
@@ -64,9 +65,9 @@ Your goal is to produce comprehensive, polished, and beautifully structured docu
 class DocumentAgentService:
     MAX_ITERATIONS = 30
 
-    def __init__(self) -> None:
-        llm = get_llm()
-        self.model = llm.bind_tools(get_tool_definitions())
+    def __init__(self, llm: BaseChatModel | None = None) -> None:
+        resolved_llm: BaseChatModel = llm if llm is not None else get_llm()
+        self.model = resolved_llm.bind_tools(get_tool_definitions())
 
     async def generate(
         self,
@@ -108,10 +109,16 @@ class DocumentAgentService:
             HumanMessage(content=user_message),
         ]
 
+        input_tokens: int = int(0)
+        output_tokens: int = int(0)
+
         for _ in range(self.MAX_ITERATIONS):
             response: AIMessage = await self.model.ainvoke(messages)
             messages.append(response)
-
+            # Accumulate token usage from this response
+            if response.usage_metadata:
+                input_tokens += int(response.usage_metadata.get("input_tokens", 0))
+                output_tokens += int(response.usage_metadata.get("output_tokens", 0))
             # No tool calls â†’ agent finished (or gave up early)
             if not response.tool_calls:
                 if not builder.finalized:
@@ -144,12 +151,23 @@ class DocumentAgentService:
                 # Stop as soon as the document is finalized
                 if name == "finalize_document" and builder.finalized:
                     yield {"type": "complete", "document": builder.final_document}
+                    yield {
+                        "type": "usage",
+                        "input_tokens": int(input_tokens),
+                        "output_tokens": int(output_tokens),
+                        "total_tokens": int(input_tokens + output_tokens),
+                    }
                     return
 
         # Safety net â€” compile whatever was written if not yet finalized
         if not builder.finalized:
             yield {"type": "complete", "document": builder.compile_document()}
-
+        yield {
+            "type": "usage",
+            "input_tokens": int(input_tokens),
+            "output_tokens": int(output_tokens),
+            "total_tokens": int(input_tokens + output_tokens),
+        }
 
 # ---------------------------------------------------------------------------
 # Helpers

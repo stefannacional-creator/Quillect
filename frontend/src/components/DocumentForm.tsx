@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Paperclip, Sparkles, X, ChevronDown } from "lucide-react";
-import { uploadReference } from "@/utils/api";
+import { uploadReference, type UploadResult } from "@/utils/api";
 
 export interface FormData {
   title: string;
@@ -16,6 +16,7 @@ export interface FormData {
 interface Props {
   onGenerate: (data: FormData) => void;
   generating: boolean;
+  token: string;
 }
 
 const DOCUMENT_TYPES = [
@@ -41,7 +42,7 @@ const STYLES = [
   "casual",
 ];
 
-export default function DocumentForm({ onGenerate, generating }: Props) {
+export default function DocumentForm({ onGenerate, generating, token }: Props) {
   const [form, setForm] = useState<FormData>({
     title: "",
     document_type: "Business Report",
@@ -53,6 +54,7 @@ export default function DocumentForm({ onGenerate, generating }: Props) {
   const [referenceFile, setReferenceFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [truncationWarning, setTruncationWarning] = useState<boolean>(Boolean(false));
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -60,10 +62,12 @@ export default function DocumentForm({ onGenerate, generating }: Props) {
     if (!file) return;
     setReferenceFile(file);
     setUploadError(null);
+    setTruncationWarning(Boolean(false));
     setUploading(true);
     try {
-      const text = await uploadReference(file);
-      setForm((f) => ({ ...f, reference_content: text }));
+      const result: UploadResult = await uploadReference(file, token);
+      setForm((f) => ({ ...f, reference_content: result.text }));
+      setTruncationWarning(Boolean(result.truncated));
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : "Upload failed.");
       setReferenceFile(null);
@@ -75,6 +79,7 @@ export default function DocumentForm({ onGenerate, generating }: Props) {
   const removeFile = () => {
     setReferenceFile(null);
     setUploadError(null);
+    setTruncationWarning(Boolean(false));
     setForm((f) => ({ ...f, reference_content: undefined }));
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
@@ -233,6 +238,11 @@ export default function DocumentForm({ onGenerate, generating }: Props) {
           </div>
         )}
 
+        {truncationWarning && (
+          <p className="text-xs text-amber-400">
+            Only the first 12 000 characters of your reference file were used.
+          </p>
+        )}
         {uploadError && (
           <p className="text-xs text-red-400">{uploadError}</p>
         )}

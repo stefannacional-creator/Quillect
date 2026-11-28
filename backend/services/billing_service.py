@@ -1,0 +1,169 @@
+"""
+billing_service.py
+------------------
+Tracks LLM token consumption per generation run, enforces monthly quotas,
+and persists usage rows to Supabase for cost reporting.
+"""
+
+from __future__ import annotations
+
+import os
+from datetime import datetime, timezone
+from typing import Final
+
+from fastapi import HTTPException, status
+from supabase import Client, create_client
+
+# ---------------------------------------------------------------------------
+# Cost table — (provider, model) → (input_usd_per_1k, output_usd_per_1k)
+# Update these rates when provider pricing changes.
+# ---------------------------------------------------------------------------
+
+COST_PER_1K_TOKENS: Final[dict[tuple[str, str], tuple[float, float]]] = {
+    ("groq", "llama-3.3-70b-versatile"): (float(0.00059), float(0.00079)),
+    ("groq", "llama-3.1-70b-versatile"): (float(0.00059), float(0.00079)),
+    ("groq", "llama3-70b-8192"):          (float(0.00059), float(0.00079)),
+    ("xai",  "grok-3-mini"):              (float(0.00030), float(0.00050)),
+    ("xai",  "grok-3"):                   (float(0.00300), float(0.01500)),
+}
+
+DEFAULT_MONTHLY_QUOTA: Final[int] = int(200_000)
+_DEFAULT_RATE: Final[tuple[float, float]] = (float(0.00059), float(0.00079))
+
+# ---------------------------------------------------------------------------
+# Module-level Supabase singleton — built once at import time
+# ---------------------------------------------------------------------------
+
+_supabase_url: str = str(os.getenv("SUPABASE_URL", ""))
+_supabase_key: str = str(os.getenv("SUPABASE_SERVICE_KEY", ""))
+
+if not _supabase_url or not _supabase_key:
+    raise EnvironmentError(
+        "SUPABASE_URL and SUPABASE_SERVICE_KEY must be set in the environment."
+    )
+
+_supabase_client: Client = create_client(_supabase_url, _supabase_key)
+
+
+# ---------------------------------------------------------------------------
+# Service class
+# ---------------------------------------------------------------------------
+
+
+class BillingService:
+    """Quota enforcement and usage persistence for LLM token consumption."""
+
+    def __init__(self) -> None:
+        """Initialise from environment variables."""
+        self._provider: str = str(os.getenv("LLM_PROVIDER", "groq")).lower()
+        self._model: str = str(os.getenv("LLM_MODEL", "llama-3.3-70b-versatile"))
+
+    # --- public ---
+
+    def get_monthly_usage(self, user_id: str) -> int:
+        """Return total tokens consumed by user in the current calendar month."""
+        month_start: str = str(
+            datetime.now(timezone.utc).strftime("%Y-%m-01T00:00:00+00:00")
+        )
+        client: Client = _supabase_client
+        result = (
+            client.table("usage_logs")
+            .select("total_tokens")
+            .eq("user_id", str(user_id))
+            .gte("created_at", month_start)
+            .execute()
+        )
+        total: int = int(sum(row["total_tokens"] for row in (result.data or [])))
+        return total
+
+    def get_quota(self, user_id: str) -> int:
+        """Return the user's monthly token quota; falls back to the free-tier default."""
+        client: Client = _supabase_client
+        result = (
+            client.table("user_plans")
+            .select("monthly_token_quota")
+            .eq("user_id", str(user_id))
+            .maybe_single()
+            .execute()
+        )
+        if result.data:
+            return int(result.data["monthly_token_quota"])
+        return int(DEFAULT_MONTHLY_QUOTA)
+
+    def check_quota(self, user_id: str) -> None:
+        """Raise HTTP 402 if the user has exhausted their monthly token quota."""
+        used: int = int(self.get_monthly_usage(user_id))
+        quota: int = int(self.get_quota(user_id))
+        if used >= quota:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail=str(
+                    f"Monthly token quota exceeded "
+                    f"({used:,} / {quota:,} tokens used). "
+                    "Upgrade your plan to continue generating documents."
+                ),
+            )
+
+    def record_usage(
+        self,
+        user_id: str,
+        input_tokens: int,
+        output_tokens: int,
+        document_id: str | None = None,
+    ) -> None:
+        """Insert a usage_logs row with the calculated estimated cost."""
+        total: int = int(input_tokens + output_tokens)
+        cost: float = float(self._calculate_cost(input_tokens, output_tokens))
+
+        row: dict = {
+            "user_id": str(user_id),
+            "document_id": document_id,
+            "provider": str(self._provider),
+            "model": str(self._model),
+            "input_tokens": int(input_tokens),
+            "output_tokens": int(output_tokens),
+            "total_tokens": int(total),
+            "estimated_cost_usd": cost,
+        }
+
+        client: Client = _supabase_client
+        client.table("usage_logs").insert(row).execute()
+
+    def get_monthly_summary(self, user_id: str) -> dict:
+        """Return {used, quota, cost_usd} for the current calendar month."""
+        month_start: str = str(
+            datetime.now(timezone.utc).strftime("%Y-%m-01T00:00:00+00:00")
+        )
+        client: Client = _supabase_client
+        result = (
+            client.table("usage_logs")
+            .select("total_tokens, estimated_cost_usd")
+            .eq("user_id", str(user_id))
+            .gte("created_at", month_start)
+            .execute()
+        )
+
+        rows: list[dict] = list(result.data or [])
+        used: int = int(sum(row["total_tokens"] for row in rows))
+        cost: float = float(sum(float(row["estimated_cost_usd"]) for row in rows))
+        quota: int = int(self.get_quota(user_id))
+
+        return {
+            "used": int(used),
+            "quota": int(quota),
+            "cost_usd": round(float(cost), 6),
+        }
+
+    # --- private ---
+
+    def _cost_rate(self) -> tuple[float, float]:
+        """Look up the per-1k-token cost for the configured provider/model."""
+        key: tuple[str, str] = (self._provider, self._model)
+        return COST_PER_1K_TOKENS.get(key, _DEFAULT_RATE)
+
+    def _calculate_cost(self, input_tokens: int, output_tokens: int) -> float:
+        """Return total estimated cost in USD for the given token counts."""
+        rate: tuple[float, float] = self._cost_rate()
+        input_cost: float = float(input_tokens) / float(1000) * rate[0]
+        output_cost: float = float(output_tokens) / float(1000) * rate[1]
+        return round(input_cost + output_cost, 6)

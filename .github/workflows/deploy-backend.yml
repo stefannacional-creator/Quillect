@@ -1,16 +1,27 @@
-name: Deploy Backend to Render
+# WARNING: This backend uses a long-running SSE streaming endpoint (/api/generate/stream).
+# Vercel free tier enforces a 10-second serverless function timeout.
+# Requests that exceed 10 seconds WILL be terminated mid-stream.
+# Consider Railway or Render for a persistent-server deployment without this limit.
+
+name: Deploy Backend to Vercel
 
 on:
   push:
     branches: [main]
 
+concurrency:
+  group: deploy-backend-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   deploy:
+    name: Deploy Backend to Vercel
     runs-on: ubuntu-latest
     environment: production
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -75,10 +86,17 @@ jobs:
               print(f"Table already exists or skipped: {e}")
           EOF
 
-      - name: Trigger Render Deploy
-        run: |
-          curl -fsSL -X POST "${RENDER_DEPLOY_HOOK_URL}" \
-            -o /dev/null \
-            -w "HTTP status: %{http_code}\n"
-        env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Pull Vercel environment information
+        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+        working-directory: ./backend
+
+      - name: Build project artifacts
+        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+        working-directory: ./backend
+
+      - name: Deploy to Vercel (production)
+        run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+        working-directory: ./backend

@@ -1,16 +1,37 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 import os
 from routes.generate import router as generate_router
 from routes.upload import router as upload_router
+from routes.usage import router as usage_router
+from services.llm_service import get_llm
 
 load_dotenv()
+
+_logger: logging.Logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Validate LLM configuration and initialise shared resources at startup."""
+    try:
+        app.state.llm = get_llm()
+        _logger.info("LLM provider initialised successfully.")
+    except Exception as exc:
+        _logger.critical("LLM configuration error — server cannot start: %s", exc)
+        raise
+    yield
+
 
 app = FastAPI(
     title="Document Generator Agent",
     description="Agentic document generation powered by Grok / LLaMA",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -20,12 +41,13 @@ app.add_middleware(
         os.getenv("FRONTEND_URL", ""),
     ],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 app.include_router(generate_router, prefix="/api/generate", tags=["generate"])
 app.include_router(upload_router, prefix="/api/upload-reference", tags=["upload"])
+app.include_router(usage_router, prefix="/api/usage", tags=["usage"])
 
 
 @app.get("/health")

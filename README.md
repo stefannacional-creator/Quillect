@@ -78,6 +78,11 @@ uv run uvicorn main:app --reload
 ```bash
 cd frontend
 
+# Copy and fill in Supabase credentials
+cp .env.local.example .env.local
+# Edit .env.local — set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY
+# (Supabase dashboard → your project → Settings → API)
+
 npm install
 
 npm run dev

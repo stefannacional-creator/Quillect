@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(uv sync)",
+      "Bash(uv run *)",
+      "Bash(npm install)",
+      "Bash(npm run *)",
+      "Bash(npx tsc *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Bash(rm -rf *)"
+    ]
+  },
+  "env": {
+    "PYTHONUTF8": "1"
+  }
+}

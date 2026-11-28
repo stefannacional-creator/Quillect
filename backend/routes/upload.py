@@ -11,7 +11,9 @@ Supported formats:
   - .txt / .md / .text — read as UTF-8 plain text
 """
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+
+from middleware.auth import CurrentUser, verify_token
 
 router = APIRouter()
 
@@ -19,7 +21,10 @@ MAX_BYTES = 5 * 1024 * 1024  # 5 MB hard cap
 
 
 @router.post("")
-async def upload_reference(file: UploadFile = File(...)):
+async def upload_reference(
+    file: UploadFile = File(...),
+    user: CurrentUser = Depends(verify_token),
+):
     """Extract plain text from an uploaded reference document."""
     raw = await file.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
@@ -53,11 +58,15 @@ async def upload_reference(file: UploadFile = File(...)):
         raise HTTPException(status_code=422, detail="No readable text found in the file.")
 
     # Truncate to 12 000 chars to stay within LLM context budget
-    truncated = text[:12_000]
+    original_len: int = int(len(text))
+    clipped: str = str(text[:12_000])
+    was_truncated: bool = bool(original_len > 12_000)
     return {
         "filename": file.filename,
-        "char_count": len(truncated),
-        "text": truncated,
+        "char_count": len(clipped),
+        "original_char_count": original_len,
+        "truncated": was_truncated,
+        "text": clipped,
     }
 
 
