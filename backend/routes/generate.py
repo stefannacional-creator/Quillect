@@ -4,11 +4,11 @@ import logging
 import os
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 
-from middleware.auth import CurrentUser, verify_token
+from middleware.auth import CurrentUser
 from services.agent_service import DocumentAgentService
 from services.billing_service import BillingService
 from services.pdf_service import markdown_to_pdf
@@ -49,7 +49,7 @@ class PdfRequest(BaseModel):
 async def generate_document_stream(
     request: GenerateRequest,
     http_request: Request,
-    user: CurrentUser = Depends(verify_token),
+    user: CurrentUser,
 ):
     """
     SSE endpoint — streams agent events as the document is built.
@@ -127,7 +127,7 @@ async def generate_document_stream(
 @router.post("/save")
 def save_document_endpoint(
     request: SaveRequest,
-    user: CurrentUser = Depends(verify_token),
+    user: CurrentUser,
 ):
     """Save generated markdown to Supabase Storage and record metadata in the DB."""
     try:
