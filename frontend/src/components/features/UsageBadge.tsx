@@ -3,11 +3,9 @@
 /**
  * components/features/UsageBadge.tsx
  * ------------------------------------
- * Inline badge rendered in the agent log after each generation completes.
+ * Summary card shown after each generation completes.
  * Displays total tokens consumed and the estimated USD cost for that run.
  */
-
-import { Zap } from "lucide-react";
 
 interface UsageBadgeProps {
   inputTokens: number;
@@ -33,26 +31,17 @@ export default function UsageBadge({
   );
 
   return (
-    <div className="flex items-start gap-2 p-3 bg-indigo-950/40 border border-indigo-700/40 rounded-lg text-xs">
-      <Zap className="w-3.5 h-3.5 text-indigo-400 mt-0.5 flex-shrink-0" />
-      <div className="flex flex-col gap-0.5">
-        <span className="font-medium text-indigo-300">Generation complete</span>
-        <div className="text-slate-400 space-y-0.5">
-          <div>
-            <span className="text-slate-300">{Number(totalTokens).toLocaleString()}</span>
-            {" tokens used "}
-            <span className="text-slate-500">
-              ({Number(inputTokens).toLocaleString()} in
-              {" / "}
-              {Number(outputTokens).toLocaleString()} out)
-            </span>
-          </div>
-          <div>
-            Estimated cost:{" "}
-            <span className="text-indigo-300 font-mono">{formattedCost}</span>
-          </div>
-        </div>
-      </div>
-    </div>
+    <dl className="card grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 p-4 text-sm tabular-nums">
+      <dt className="text-ink-2">Tokens used</dt>
+      <dd className="text-right text-ink">{Number(totalTokens).toLocaleString()}</dd>
+
+      <dt className="text-ink-3">Input / output</dt>
+      <dd className="text-right text-ink-3">
+        {Number(inputTokens).toLocaleString()} / {Number(outputTokens).toLocaleString()}
+      </dd>
+
+      <dt className="text-ink-2">Estimated cost</dt>
+      <dd className="text-right text-ink">{formattedCost}</dd>
+    </dl>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Paperclip, Sparkles, X, ChevronDown } from "lucide-react";
+import { Paperclip, X, ChevronDown } from "lucide-react";
 import { uploadReference, type UploadResult } from "@/utils/api";
 
 export interface FormData {
@@ -90,45 +90,39 @@ export default function DocumentForm({ onGenerate, generating, token }: Props) {
     onGenerate(form);
   };
 
-  const field =
-    "w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500 transition-colors";
-
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="bg-slate-800/40 border border-slate-700/50 rounded-xl p-5 space-y-4"
-    >
-      <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-        Document Settings
-      </h2>
+    <form onSubmit={handleSubmit} className="card space-y-4 p-5">
+      <h2 className="font-serif text-xl font-medium text-ink">Brief</h2>
 
       {/* Title */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">
-          Document Title
+      <div>
+        <label htmlFor="doc-title" className="label">
+          Title
         </label>
         <input
+          id="doc-title"
           type="text"
           value={form.title}
           onChange={(e) => setForm({ ...form, title: e.target.value })}
-          placeholder="e.g. Q3 Performance Analysis Report"
-          className={field}
+          placeholder="Q3 performance analysis report"
+          className="field"
           required
         />
       </div>
 
       {/* Document type */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">
-          Document Type
+      <div>
+        <label htmlFor="doc-type" className="label">
+          Document type
         </label>
         <div className="relative">
           <select
+            id="doc-type"
             value={form.document_type}
             onChange={(e) =>
               setForm({ ...form, document_type: e.target.value })
             }
-            className={`${field} appearance-none pr-8`}
+            className="field appearance-none pr-8"
           >
             {DOCUMENT_TYPES.map((t) => (
               <option key={t} value={t}>
@@ -136,76 +130,79 @@ export default function DocumentForm({ onGenerate, generating, token }: Props) {
               </option>
             ))}
           </select>
-          <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" />
+          <ChevronDown
+            className="icon pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-3"
+            strokeWidth={1.5}
+          />
         </div>
       </div>
 
-      {/* Style pills */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">
-          Writing Style
-        </label>
-        <div className="flex gap-2 flex-wrap">
+      {/* Writing style */}
+      <fieldset>
+        <legend className="label">Writing style</legend>
+        <div className="flex flex-wrap gap-2">
           {STYLES.map((s) => (
             <button
               key={s}
               type="button"
+              aria-pressed={form.style === s}
               onClick={() => setForm({ ...form, style: s })}
-              className={`px-3 py-1 rounded-full text-xs font-medium border transition-all ${
+              className={`rounded-control border px-3 py-1 text-xs font-medium capitalize transition-colors duration-150 ${
                 form.style === s
-                  ? "bg-indigo-600 border-indigo-500 text-white shadow-md shadow-indigo-900/40"
-                  : "bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500 hover:text-slate-300"
+                  ? "border-ink bg-ink text-paper"
+                  : "border-line-strong bg-paper text-ink-2 hover:border-ink-3 hover:text-ink"
               }`}
             >
               {s}
             </button>
           ))}
         </div>
-      </div>
+      </fieldset>
 
       {/* Topic */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">
-          Topic / Description
+      <div>
+        <label htmlFor="doc-topic" className="label">
+          Topic
         </label>
         <textarea
+          id="doc-topic"
           value={form.topic}
           onChange={(e) => setForm({ ...form, topic: e.target.value })}
-          placeholder="Describe what the document should cover in detail. The more context you provide, the better the output."
+          placeholder="What the document should cover. More context gives a better result."
           rows={5}
-          className={`${field} resize-none`}
+          className="field resize-none"
           required
         />
       </div>
 
       {/* Additional instructions */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">
-          Additional Instructions{" "}
-          <span className="text-slate-600">(optional)</span>
+      <div>
+        <label htmlFor="doc-extra" className="label">
+          Additional instructions <span className="font-normal text-ink-3">optional</span>
         </label>
         <textarea
+          id="doc-extra"
           value={form.additional_instructions}
           onChange={(e) =>
             setForm({ ...form, additional_instructions: e.target.value })
           }
-          placeholder="e.g. Include a risk analysis section, use Chicago citation style…"
+          placeholder="Include a risk analysis section, use Chicago citations"
           rows={2}
-          className={`${field} resize-none`}
+          className="field resize-none"
         />
       </div>
 
       {/* Reference file upload */}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">
-          Reference Document{" "}
-          <span className="text-slate-600">(optional — PDF, DOCX, TXT, MD)</span>
-        </label>
+      <div>
+        <span className="label">
+          Reference file{" "}
+          <span className="font-normal text-ink-3">optional · PDF, DOCX, TXT, MD</span>
+        </span>
 
         {!referenceFile ? (
-          <label className="flex items-center gap-2 w-full cursor-pointer border border-dashed border-slate-600 hover:border-indigo-500 rounded-lg px-3 py-2.5 text-sm text-slate-500 hover:text-slate-300 transition-colors">
-            <Paperclip className="w-4 h-4 flex-shrink-0" />
-            <span>{uploading ? "Uploading…" : "Click to attach a reference file"}</span>
+          <label className="flex w-full cursor-pointer items-center gap-2 rounded-control border border-dashed border-line-strong px-3 py-3 text-sm text-ink-3 transition-colors duration-150 hover:border-ink-3 hover:text-ink focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
+            <Paperclip className="icon" strokeWidth={1.5} />
+            <span>{uploading ? "Uploading" : "Attach a file"}</span>
             <input
               ref={fileInputRef}
               type="file"
@@ -216,13 +213,13 @@ export default function DocumentForm({ onGenerate, generating, token }: Props) {
             />
           </label>
         ) : (
-          <div className="flex items-center justify-between gap-2 bg-indigo-950/40 border border-indigo-500/40 rounded-lg px-3 py-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <Paperclip className="w-4 h-4 text-indigo-400 flex-shrink-0" />
-              <span className="text-sm text-indigo-300 truncate">{referenceFile.name}</span>
+          <div className="flex items-center justify-between gap-2 rounded-control border border-line-strong bg-canvas px-3 py-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <Paperclip className="icon text-ink-3" strokeWidth={1.5} />
+              <span className="truncate text-sm text-ink">{referenceFile.name}</span>
               {form.reference_content && (
-                <span className="text-xs text-slate-500 flex-shrink-0">
-                  ({Math.round(form.reference_content.length / 1000)}k chars)
+                <span className="shrink-0 text-xs tabular-nums text-ink-3">
+                  {Math.round(form.reference_content.length / 1000)}k chars
                 </span>
               )}
             </div>
@@ -230,40 +227,35 @@ export default function DocumentForm({ onGenerate, generating, token }: Props) {
               type="button"
               onClick={removeFile}
               disabled={generating}
-              className="text-slate-500 hover:text-slate-300 flex-shrink-0"
+              className="shrink-0 text-ink-3 transition-colors duration-150 hover:text-ink"
               aria-label="Remove file"
             >
-              <X className="w-4 h-4" />
+              <X className="icon" strokeWidth={1.5} />
             </button>
           </div>
         )}
 
         {truncationWarning && (
-          <p className="text-xs text-amber-400">
-            Only the first 12 000 characters of your reference file were used.
+          <p className="mt-2 text-xs text-warn">
+            Only the first 12,000 characters of your reference file were used.
           </p>
         )}
-        {uploadError && (
-          <p className="text-xs text-red-400">{uploadError}</p>
-        )}
+        {uploadError && <p className="mt-2 text-xs text-danger">{uploadError}</p>}
       </div>
 
       {/* Submit */}
       <button
         type="submit"
         disabled={generating || !form.title.trim() || !form.topic.trim()}
-        className="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 disabled:bg-slate-800 disabled:text-slate-600 disabled:cursor-not-allowed text-white font-medium py-2.5 rounded-lg text-sm transition-all shadow-lg shadow-indigo-900/30 disabled:shadow-none"
+        className="btn-primary w-full py-3"
       >
         {generating ? (
           <>
-            <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-            Generating document…
+            <span className="live-dot h-2 w-2 rounded-full bg-paper" />
+            Generating
           </>
         ) : (
-          <>
-            <Sparkles className="w-4 h-4" />
-            Generate Document
-          </>
+          "Generate document"
         )}
       </button>
     </form>

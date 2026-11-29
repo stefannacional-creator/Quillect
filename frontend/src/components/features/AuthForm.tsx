@@ -8,9 +8,55 @@
  */
 
 import { useState } from "react";
-import { FileText, LogIn, UserPlus, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { supabase } from "@/utils/supabase";
 import type { AuthMode } from "@/types/auth.types";
+import Wordmark from "@/components/Wordmark";
+
+// ---------------------------------------------------------------------------
+// A typeset sample of what the product produces. Pure markup, no real data.
+// ---------------------------------------------------------------------------
+
+function SampleSheet(): JSX.Element {
+  return (
+    <div
+      aria-hidden
+      className="mx-auto w-full max-w-[560px] rounded-t-card border border-b-0 border-line bg-paper px-12 pt-12 font-serif"
+    >
+      <p className="font-sans text-xs text-ink-3">Business report</p>
+      <h2 className="mt-2 text-3xl font-medium leading-10 tracking-tight text-ink">
+        Q3 performance analysis
+      </h2>
+      <h3 className="mt-8 text-xl font-medium text-ink">Executive summary</h3>
+      <p className="mt-3 text-base leading-7 text-ink-2">
+        Revenue grew 12% quarter over quarter, driven by enterprise renewals. Costs stayed
+        flat, which widened the operating margin to 31%.
+      </p>
+      <table className="mt-6 w-full border-collapse font-sans text-sm tabular-nums">
+        <thead>
+          <tr className="text-left text-ink-2">
+            <th className="border-b border-line-strong py-2 font-medium">Metric</th>
+            <th className="border-b border-line-strong py-2 text-right font-medium">Q2</th>
+            <th className="border-b border-line-strong py-2 text-right font-medium">Q3</th>
+          </tr>
+        </thead>
+        <tbody className="text-ink">
+          <tr>
+            <td className="border-b border-line py-2">Revenue</td>
+            <td className="border-b border-line py-2 text-right">$1.20M</td>
+            <td className="border-b border-line py-2 text-right">$1.34M</td>
+          </tr>
+          <tr>
+            <td className="border-b border-line py-2">Churn</td>
+            <td className="border-b border-line py-2 text-right">3.1%</td>
+            <td className="border-b border-line py-2 text-right">2.4%</td>
+          </tr>
+        </tbody>
+      </table>
+      <div className="h-24" />
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Component
@@ -51,7 +97,7 @@ export default function AuthForm(): JSX.Element {
       setError(String(authError.message));
     } else {
       setMessage(
-        String("Account created! Check your email to confirm your address.")
+        String("Account created. Check your email to confirm your address.")
       );
     }
   };
@@ -87,41 +133,40 @@ export default function AuthForm(): JSX.Element {
   const buttonLabel: string = String(isSignIn ? "Sign in" : "Create account");
 
   return (
-    <div className="min-h-screen bg-slate-900 flex items-center justify-center px-4">
-      <div className="w-full max-w-sm">
-        {/* Header */}
-        <div className="flex items-center gap-3 mb-8">
-          <div className="p-2 bg-indigo-600 rounded-lg shadow-lg shadow-indigo-900/40">
-            <FileText className="w-5 h-5 text-white" />
-          </div>
-          <div>
-            <h1 className="text-base font-semibold text-white leading-tight">
-              Quillect
-            </h1>
-            <p className="text-xs text-slate-400">
-              Powered by Grok&nbsp;/&nbsp;LLaMA agentic AI
-            </p>
-          </div>
+    <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
+      {/* Left: what the product does, and a sample of its output */}
+      <section className="hidden flex-col justify-between overflow-hidden px-12 pt-12 lg:flex">
+        <div>
+          <Wordmark />
+          <h1 className="mt-16 max-w-xl font-serif text-5xl font-medium leading-[56px] tracking-tight text-ink">
+            Write the brief. Get the finished document.
+          </h1>
+          <p className="mt-6 max-w-md text-base leading-7 text-ink-2">
+            Quillect plans the outline, writes each section and compiles a PDF you can
+            download.
+          </p>
         </div>
+        <SampleSheet />
+      </section>
 
-        {/* Card */}
-        <div className="bg-slate-800 border border-slate-700 rounded-xl p-6 shadow-xl">
-          <h2 className="text-lg font-semibold text-white mb-1">
-            {isSignIn ? "Welcome back" : "Create an account"}
+      {/* Right: the form */}
+      <main className="flex items-center justify-center border-line bg-paper px-6 py-12 lg:border-l">
+        <div className="w-full max-w-sm">
+          <Wordmark className="mb-12 lg:hidden" />
+
+          <h2 className="font-serif text-3xl font-medium tracking-tight text-ink">
+            {isSignIn ? "Sign in" : "Create an account"}
           </h2>
-          <p className="text-sm text-slate-400 mb-6">
+          <p className="mb-8 mt-2 text-sm text-ink-2">
             {isSignIn
               ? "Sign in to generate and save documents."
-              : "Sign up to get started with Quillect."}
+              : "Sign up to start writing with Quillect."}
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Email */}
             <div>
-              <label
-                htmlFor="email"
-                className="block text-xs font-medium text-slate-300 mb-1"
-              >
+              <label htmlFor="email" className="label">
                 Email
               </label>
               <input
@@ -131,19 +176,14 @@ export default function AuthForm(): JSX.Element {
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(String(e.target.value))}
-                className="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg
-                           text-sm text-white placeholder-slate-500
-                           focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                className="field"
                 placeholder="you@example.com"
               />
             </div>
 
             {/* Password */}
             <div>
-              <label
-                htmlFor="password"
-                className="block text-xs font-medium text-slate-300 mb-1"
-              >
+              <label htmlFor="password" className="label">
                 Password
               </label>
               <input
@@ -153,59 +193,56 @@ export default function AuthForm(): JSX.Element {
                 autoComplete={isSignIn ? "current-password" : "new-password"}
                 value={password}
                 onChange={(e) => setPassword(String(e.target.value))}
-                className="w-full px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg
-                           text-sm text-white placeholder-slate-500
-                           focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                placeholder="••••••••"
+                className="field"
               />
             </div>
 
             {/* Error */}
             {error && (
-              <p className="text-xs text-red-400 bg-red-950/40 border border-red-800 rounded-lg px-3 py-2">
+              <p
+                role="alert"
+                className="rounded-control border border-danger/30 px-3 py-2 text-xs text-danger"
+              >
                 {error}
               </p>
             )}
 
             {/* Success message */}
             {message && (
-              <p className="text-xs text-emerald-400 bg-emerald-950/40 border border-emerald-800 rounded-lg px-3 py-2">
+              <p
+                role="status"
+                className="rounded-control border border-ok/30 px-3 py-2 text-xs text-ok"
+              >
                 {message}
               </p>
             )}
 
             {/* Submit */}
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2
-                         bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50
-                         text-sm font-medium text-white rounded-lg transition-colors"
-            >
+            <button type="submit" disabled={loading} className="btn-primary w-full py-3">
               {loading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : isSignIn ? (
-                <LogIn className="w-4 h-4" />
+                <>
+                  <Loader2 className="icon animate-spin" strokeWidth={1.5} />
+                  Please wait
+                </>
               ) : (
-                <UserPlus className="w-4 h-4" />
+                buttonLabel
               )}
-              {loading ? "Please wait…" : buttonLabel}
             </button>
           </form>
 
           {/* Toggle mode */}
-          <p className="mt-4 text-center text-xs text-slate-400">
-            {isSignIn ? "Don't have an account?" : "Already have an account?"}
+          <p className="mt-6 text-sm text-ink-2">
+            {isSignIn ? "No account yet?" : "Already have an account?"}
             <button
               type="button"
               onClick={toggleMode}
-              className="ml-1 text-indigo-400 hover:text-indigo-300 font-medium transition-colors"
+              className="ml-2 font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors duration-150 hover:decoration-accent"
             >
-              {isSignIn ? "Sign up" : "Sign in"}
+              {isSignIn ? "Create one" : "Sign in"}
             </button>
           </p>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

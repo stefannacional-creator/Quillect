@@ -1,8 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FileText, LogOut, Square } from "lucide-react";
+import { LogOut, Square } from "lucide-react";
 
+import Wordmark from "@/components/Wordmark";
+import LoadingState from "@/components/LoadingState";
 import DocumentForm, { type FormData } from "@/components/DocumentForm";
 import DocumentPreview from "@/components/DocumentPreview";
 import AgentLog from "@/components/AgentLog";
@@ -29,8 +31,8 @@ export default function Home(): JSX.Element {
   // Show nothing while the session is being hydrated
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-900 flex items-center justify-center">
-        <div className="w-5 h-5 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+      <div className="flex min-h-screen items-center justify-center bg-canvas">
+        <LoadingState />
       </div>
     );
   }
@@ -86,67 +88,47 @@ export default function Home(): JSX.Element {
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-900 text-slate-100">
+    <div className="flex h-full flex-col bg-canvas text-ink">
       {/* ── Header ──────────────────────────────────────────────────────── */}
-      <header className="flex-shrink-0 border-b border-slate-700/50 bg-slate-900/80 backdrop-blur-sm z-10">
-        <div className="max-w-screen-2xl mx-auto px-6 py-4 flex items-center gap-3">
-          <div className="p-2 bg-indigo-600 rounded-lg shadow-lg shadow-indigo-900/40">
-            <FileText className="w-5 h-5 text-white" />
-          </div>
-          <div className="flex-1">
-            <h1 className="text-base font-semibold text-white leading-tight">
-              Quillet
-            </h1>
-            <p className="text-xs text-slate-400">
-              Powered by Grok&nbsp;/&nbsp;LLaMA agentic AI
-            </p>
-          </div>
-          {/* Signed-in user + quota pill + sign-out */}
-          <div className="flex items-center gap-3">
-            {/* Monthly quota pill */}
-            {usage && (
-              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1
-                              bg-slate-800 border border-slate-700 rounded-full">
-                <span className="text-xs text-slate-400">
-                  {Number(usage.used).toLocaleString()}
-                  <span className="text-slate-600">{" / "}</span>
-                  {Number(usage.quota).toLocaleString()}
-                  {" tokens"}
-                </span>
-                {/* Usage bar */}
-                <div className="w-16 h-1 bg-slate-700 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-indigo-500 rounded-full transition-all"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.round((usage.used / usage.quota) * 100)
-                      )}%`,
-                    }}
-                  />
-                </div>
+      <header className="z-10 shrink-0 border-b border-line bg-paper">
+        <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-6 px-6">
+          <Wordmark className="flex-1" />
+
+          {/* Monthly quota: figures plus a thin bar */}
+          {usage && (
+            <div className="hidden items-center gap-3 sm:flex">
+              <span className="text-xs tabular-nums text-ink-2">
+                {Number(usage.used).toLocaleString()} of{" "}
+                {Number(usage.quota).toLocaleString()} tokens this month
+              </span>
+              <div className="h-1 w-16 overflow-hidden rounded-full bg-sunken">
+                <div
+                  className="h-full rounded-full bg-accent transition-[width] duration-300 ease-out"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round((usage.used / usage.quota) * 100)
+                    )}%`,
+                  }}
+                />
               </div>
-            )}
-            <span className="text-xs text-slate-400 hidden sm:block">
-              {String(user.email ?? "")}
-            </span>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-300
-                         hover:text-white hover:bg-slate-700 rounded-lg transition-colors"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Sign out
-            </button>
-          </div>
+            </div>
+          )}
+
+          <span className="hidden text-xs text-ink-3 md:block">
+            {String(user.email ?? "")}
+          </span>
+          <button type="button" onClick={handleSignOut} className="btn-quiet">
+            <LogOut className="icon" strokeWidth={1.5} />
+            Sign out
+          </button>
         </div>
       </header>
 
       {/* ── Main layout ─────────────────────────────────────────────────── */}
-      <div className="flex-1 overflow-hidden max-w-screen-2xl w-full mx-auto px-6 py-6 flex gap-6">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-6 overflow-hidden px-6 py-6 lg:flex-row">
         {/* Left panel — form + agent log */}
-        <aside className="w-[380px] flex-shrink-0 flex flex-col gap-4 overflow-y-auto pb-4">
+        <aside className="flex w-full shrink-0 flex-col gap-4 overflow-y-auto pb-4 lg:w-[400px]">
           <DocumentForm onGenerate={handleGenerate} generating={generating} token={String(session.access_token)} />
 
           {(generating || events.length > 0) && (
@@ -157,12 +139,9 @@ export default function Home(): JSX.Element {
             <button
               type="button"
               onClick={handleStop}
-              className="flex items-center justify-center gap-2 w-full py-2 text-xs
-                         font-medium text-slate-300 border border-slate-600
-                         hover:border-red-500/60 hover:text-red-400 rounded-lg
-                         transition-colors"
+              className="btn-quiet w-full py-2 hover:border-danger/50 hover:text-danger"
             >
-              <Square className="w-3 h-3 fill-current" />
+              <Square className="h-3 w-3 fill-current" strokeWidth={1.5} />
               Stop generating
             </button>
           )}
@@ -177,8 +156,11 @@ export default function Home(): JSX.Element {
           )}
 
           {error && (
-            <div className="p-4 bg-red-950/60 border border-red-500/40 rounded-xl text-red-300 text-sm leading-relaxed">
-              <span className="font-medium">Error: </span>
+            <div
+              role="alert"
+              className="card border-danger/30 p-4 text-sm leading-6 text-danger"
+            >
+              <span className="font-medium">Error. </span>
               {error}
             </div>
           )}
