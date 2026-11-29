@@ -153,9 +153,18 @@ jobs:
         run: vercel pull --yes --environment=production
 
       - name: Deploy to Vercel
+        # NEXT_PUBLIC_* values are baked into the bundle at build time, so they
+        # must be passed to Vercel's build, not just to this runner.
         run: |
+          BUILD_ENV=(
+            --build-env "NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}"
+            --build-env "NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY}"
+          )
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            vercel deploy
+            vercel deploy "${BUILD_ENV[@]}"
           else
-            vercel deploy --prod
+            vercel deploy --prod "${BUILD_ENV[@]}"
           fi
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
