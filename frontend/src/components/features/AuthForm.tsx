@@ -9,7 +9,7 @@
 
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
-import { supabase } from "@/utils/supabase";
+import { supabase, supabaseConfigured } from "@/utils/supabase";
 import type { AuthMode } from "@/types/auth.types";
 import Wordmark from "@/components/Wordmark";
 
@@ -109,6 +109,12 @@ export default function AuthForm(): JSX.Element {
   ): Promise<void> => {
     e.preventDefault();
     _resetMessages();
+    if (!supabaseConfigured) {
+      setError(
+        "This deployment is missing its Supabase settings (NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY). Add them in Vercel and redeploy."
+      );
+      return;
+    }
     setLoading(Boolean(true));
 
     if (mode === "sign_in") {

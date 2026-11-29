@@ -10,7 +10,10 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
 const envUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
 const envKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
 
-if (!envUrl || !envKey) {
+/** False when the deploy was built without the Supabase env vars. */
+export const supabaseConfigured: boolean = Boolean(envUrl && envKey);
+
+if (!supabaseConfigured) {
   console.warn(
     "NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY are not set. " +
       "Sign-in will not work until they are set (Vercel: Project Settings > Environment Variables)."
