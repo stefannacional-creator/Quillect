@@ -7,14 +7,20 @@
 
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
-const supabaseUrl: string = String(
-  process.env.NEXT_PUBLIC_SUPABASE_URL ?? ""
-);
-const supabaseAnonKey: string = String(
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ""
-);
+const envUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+const envKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
 
+if (!envUrl || !envKey) {
+  console.warn(
+    "NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY are not set. " +
+      "Sign-in will not work until they are set (Vercel: Project Settings > Environment Variables)."
+  );
+}
+
+// createClient throws on an empty URL, which would crash `next build` while
+// prerendering. The placeholders only keep the build alive; they never reach a
+// real Supabase project.
 export const supabase: SupabaseClient = createClient(
-  supabaseUrl,
-  supabaseAnonKey
+  envUrl || "http://localhost:54321",
+  envKey || "missing-anon-key"
 );
