@@ -24,6 +24,7 @@ from typing import Any
 from supabase import Client, create_client
 
 from services.billing_service import BillingService
+from services.plans import Entitlements
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -140,9 +141,24 @@ def get_storage_usage(user_id: str) -> dict[str, int]:
     }
 
 
-def get_storage_summary(user_id: str) -> dict[str, int]:
+def count_documents_since(user_id: str, since_iso: str) -> int:
+    """How many documents the user saved at or after `since_iso`."""
+    rows = (
+        _get_client()
+        .table(TABLE_NAME)
+        .select("id")
+        .eq("user_id", str(user_id))
+        .gte("created_at", since_iso)
+        .execute()
+        .data
+        or []
+    )
+    return len(rows)
+
+
+def get_storage_summary(user_id: str, limits: Entitlements | None = None) -> dict[str, int]:
     """Usage plus the limits of the user's plan, as returned by GET /api/storage/usage."""
-    limits = _billing.get_entitlements(user_id)
+    limits = limits or _billing.get_entitlements(user_id)
     usage = get_storage_usage(user_id)
     return {
         "used_bytes": usage["used_bytes"],

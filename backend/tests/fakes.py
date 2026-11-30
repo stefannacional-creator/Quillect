@@ -222,19 +222,39 @@ def _storage_usage_view(db: "FakeSupabase") -> list[dict]:
     return list(totals.values())
 
 
+def _daily_usage_view(db: "FakeSupabase") -> list[dict]:
+    """user_daily_usage from 0005_usage_daily.sql (days are the UTC date of created_at)."""
+    days: dict[tuple[str, str], dict] = {}
+    for row in db.tables.get("usage_logs", []):
+        if not row.get("user_id"):
+            continue
+        day = str(row["created_at"])[:10]
+        d = days.setdefault((row["user_id"], day), {"user_id": row["user_id"], "day": day,
+                                                    "total_tokens": 0, "estimated_cost_usd": 0.0,
+                                                    "generations": 0})
+        d["total_tokens"] += int(row.get("total_tokens") or 0)
+        d["estimated_cost_usd"] += float(row.get("estimated_cost_usd") or 0)
+        d["generations"] += 1
+    return list(days.values())
+
+
 class FakeSupabase:
     """Quacks like supabase.Client for table queries and storage."""
 
     def __init__(self) -> None:
-        self.views = {"user_storage_usage": _storage_usage_view}
+        self.queries: list[str] = []  # table names, one entry per query started
+        self.views = {"user_storage_usage": _storage_usage_view,
+                      "user_daily_usage": _daily_usage_view}
         self.tables: dict[str, list[dict]] = {}
         self.fail_tables: set[str] = set()
         self.storage = FakeStorage()
 
     def table(self, name: str) -> FakeTable:
+        self.queries.append(name)
         return FakeTable(self, name)
 
     def reset(self) -> None:
+        self.queries.clear()
         self.tables.clear()
         self.fail_tables.clear()
         self.storage.buckets.clear()

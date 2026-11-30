@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Final
 
 from fastapi import HTTPException, status
@@ -47,6 +47,35 @@ if not _supabase_url or not _supabase_key:
     )
 
 _supabase_client: Client = create_client(_supabase_url, _supabase_key)
+
+
+# ---------------------------------------------------------------------------
+# Small pure helpers (unit-tested without a database)
+# ---------------------------------------------------------------------------
+
+
+def next_month_start(now: datetime) -> datetime:
+    """00:00 UTC on the first day of the month after `now`: when the monthly quota resets."""
+    year, month = (now.year + 1, 1) if now.month == 12 else (now.year, now.month + 1)
+    return datetime(year, month, 1, tzinfo=timezone.utc)
+
+
+def zero_fill_days(rows: list[dict], start: date, days: int) -> list[dict]:
+    """One point per day from `start`, oldest first. Days with no usage become zeros."""
+    by_day: dict[str, dict] = {str(row["day"]): row for row in rows}
+    points: list[dict] = []
+    for offset in range(days):
+        day: str = (start + timedelta(days=offset)).isoformat()
+        row = by_day.get(day)
+        points.append(
+            {
+                "date": day,
+                "total_tokens": int(row["total_tokens"]) if row else 0,
+                "estimated_cost_usd": round(float(row["estimated_cost_usd"]), 6) if row else 0.0,
+                "generations": int(row["generations"]) if row else 0,
+            }
+        )
+    return points
 
 
 # ---------------------------------------------------------------------------
@@ -142,8 +171,13 @@ class BillingService:
         client: Client = _supabase_client
         client.table("usage_logs").insert(row).execute()
 
-    def get_monthly_summary(self, user_id: str) -> dict:
-        """Return {used, quota, cost_usd} for the current calendar month."""
+    def get_monthly_summary(
+        self, user_id: str, entitlements: Entitlements | None = None
+    ) -> dict:
+        """Return {used, quota, cost_usd, plan} for the current calendar month.
+
+        Pass `entitlements` when the caller already has them, to skip a second lookup.
+        """
         month_start: str = str(
             datetime.now(timezone.utc).strftime("%Y-%m-01T00:00:00+00:00")
         )
@@ -159,7 +193,7 @@ class BillingService:
         rows: list[dict] = list(result.data or [])
         used: int = int(sum(row["total_tokens"] for row in rows))
         cost: float = float(sum(float(row["estimated_cost_usd"]) for row in rows))
-        entitlements: Entitlements = self.get_entitlements(user_id)
+        entitlements = entitlements or self.get_entitlements(user_id)
 
         return {
             "used": int(used),
@@ -167,6 +201,21 @@ class BillingService:
             "cost_usd": round(float(cost), 6),
             "plan": {"id": entitlements.plan_id, "name": entitlements.plan_name},
         }
+
+    def get_usage_history(self, user_id: str, days: int) -> list[dict]:
+        """Tokens, cost and generations per UTC day for the last `days` days, oldest first."""
+        today: date = datetime.now(timezone.utc).date()
+        start: date = today - timedelta(days=days - 1)
+        rows = (
+            _supabase_client.table("user_daily_usage")
+            .select("day, total_tokens, estimated_cost_usd, generations")
+            .eq("user_id", str(user_id))
+            .gte("day", start.isoformat())
+            .execute()
+            .data
+            or []
+        )
+        return zero_fill_days(list(rows), start, days)
 
     # --- private ---
 
