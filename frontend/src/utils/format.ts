@@ -32,3 +32,19 @@ export function formatDate(iso: string): string {
   const date: Date = new Date(iso);
   return Number.isNaN(date.getTime()) ? "" : dateFormat.format(date);
 }
+
+const utcDayFormat: Intl.DateTimeFormat = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
+/**
+ * "2026-11-29" or a full ISO timestamp as "Nov 29", read as a UTC day. Usage is bucketed by UTC
+ * day and the monthly quota resets at 00:00 UTC, so these dates must not shift with the viewer's
+ * time zone. "" if it is not a date.
+ */
+export function formatUtcDay(value: string): string {
+  const date: Date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : utcDayFormat.format(date);
+}
