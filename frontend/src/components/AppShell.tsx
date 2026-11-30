@@ -45,11 +45,11 @@ function NavLink({ href, label, pathname }: { href: string; label: string; pathn
   );
 }
 
-/** "42,100 of 200,000 tokens this month" with a thin bar. */
+/** "42,100 of 200,000 tokens this month" with a thin bar. Links to the billing page. */
 function UsageMeter({ usage }: { usage: UsageSummary }) {
   const percent: number = Math.min(100, Math.round((usage.used / Math.max(usage.quota, 1)) * 100));
   return (
-    <div className="flex items-center gap-3">
+    <Link href="/billing" className="flex items-center gap-3 rounded-control hover:text-ink">
       <span className="whitespace-nowrap text-xs tabular-nums text-ink-2">
         {usage.used.toLocaleString()} of {usage.quota.toLocaleString()} tokens this month
       </span>
@@ -59,7 +59,7 @@ function UsageMeter({ usage }: { usage: UsageSummary }) {
           style={{ width: `${percent}%` }}
         />
       </div>
-    </div>
+    </Link>
   );
 }
 
@@ -117,9 +117,12 @@ function AccountMenu({
           <p className="truncate px-3 pt-2 text-xs text-ink-3">{email}</p>
           {usage && (
             // The header meter only fits from lg; below that the figure lives here.
-            <p className="px-3 pt-1 text-xs tabular-nums text-ink-3 lg:hidden">
+            <Link
+              href="/billing"
+              className="block px-3 pt-1 text-xs tabular-nums text-ink-3 hover:text-ink lg:hidden"
+            >
               {usage.used.toLocaleString()} of {usage.quota.toLocaleString()} tokens this month
-            </p>
+            </Link>
           )}
           <div className="h-1" />
           {ACCOUNT.map((item) => (

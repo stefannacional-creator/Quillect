@@ -23,6 +23,7 @@ export default function GeneratePage(): JSX.Element {
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [usageEvent, setUsageEvent] = useState<AgentEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [outOfTokens, setOutOfTokens] = useState<boolean>(Boolean(false));
   const [saved, setSaved] = useState<{ id: string; title: string } | null>(null);
   const [saveFailure, setSaveFailure] = useState<{ reason: string; message: string } | null>(null);
   const [saving, setSaving] = useState<boolean>(Boolean(false));
@@ -34,6 +35,7 @@ export default function GeneratePage(): JSX.Element {
     controllerRef.current = controller;
 
     setError(null);
+    setOutOfTokens(Boolean(false));
     setGenerating(Boolean(true));
     setDocument(String(""));
     setDocumentTitle(String(formData.title || "document"));
@@ -66,9 +68,13 @@ export default function GeneratePage(): JSX.Element {
         }
       }, token, controller.signal);
     } catch (err) {
-      setError(
-        String(err instanceof Error ? err.message : "Failed to connect to the agent.")
-      );
+      if (err instanceof ApiError && err.status === 402) {
+        setOutOfTokens(Boolean(true)); // the monthly quota is used up: offer the upgrade
+      } else {
+        setError(
+          String(err instanceof Error ? err.message : "Failed to connect to the agent.")
+        );
+      }
       setGenerating(Boolean(false));
     }
   };
@@ -154,6 +160,20 @@ export default function GeneratePage(): JSX.Element {
         aria-label="Document preview"
         className="flex min-h-[28rem] min-w-0 flex-1 flex-col gap-4 lg:min-h-0"
       >
+        {outOfTokens && !generating && (
+          <Banner
+            tone="warn"
+            title="You've used your monthly tokens."
+            action={
+              <Link href="/billing" className="btn-quiet">
+                Upgrade
+              </Link>
+            }
+          >
+            Generating is paused until your quota resets, or upgrade your plan to carry on.
+          </Banner>
+        )}
+
         {saved && !generating && (
           <Banner
             action={
