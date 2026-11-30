@@ -22,7 +22,8 @@ RUN pip install --no-cache-dir \
     "python-multipart>=0.0.9" \
     "pypdf>=4.0.0" \
     "python-docx>=1.1.0" \
-    "supabase>=2.0.0"
+    "supabase>=2.0.0" \
+    "stripe>=12.0.0"
 
 COPY . .
 

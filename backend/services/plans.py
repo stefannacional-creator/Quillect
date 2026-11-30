@@ -3,12 +3,14 @@ services/plans.py
 -----------------
 The plan catalogue and the rules that turn a user_plans row into limits.
 
-Pure on purpose: no environment variables, no database, no network. It imports anywhere and
-its rules are unit-tested without Supabase.
+Pure on purpose: no database, no network, and nothing read from the environment at import
+(the Stripe price lookups read it when called). It imports anywhere and its rules are
+unit-tested without Supabase.
 """
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Final
@@ -53,6 +55,25 @@ PLANS: Final[dict[str, Plan]] = {
         price_usd_month=None,
     ),
 }
+
+
+# The environment variable that holds each paid plan's Stripe price id.
+PRICE_ENV: Final[dict[str, str]] = {"pro": "STRIPE_PRICE_PRO_MONTHLY"}
+
+
+def price_for_plan(plan_id: str) -> str | None:
+    """The Stripe price id configured for a paid plan, or None if it is not set."""
+    return os.environ.get(PRICE_ENV.get(plan_id, ""), "").strip() or None
+
+
+def plan_for_price(price_id: str | None) -> str | None:
+    """Which plan a Stripe price id belongs to, or None if it is not one of ours."""
+    if not price_id:
+        return None
+    for plan_id in PRICE_ENV:
+        if price_for_plan(plan_id) == price_id:
+            return plan_id
+    return None
 
 
 @dataclass(frozen=True)

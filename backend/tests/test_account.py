@@ -204,7 +204,9 @@ def test_the_newest_sign_in_counts_when_there_are_several(db, client_a):
     assert delete(client_a, token=token).status_code == 204
 
 
-def test_an_active_subscription_blocks_deletion(db, client_a):
+def test_without_billing_configured_a_subscription_blocks_deletion(db, client_a, monkeypatch):
+    for name in ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "FRONTEND_URL"):
+        monkeypatch.delenv(name, raising=False)
     seed_user(db, A)
     db.tables["user_plans"][0].update(plan="pro", stripe_subscription_id="sub_123")
     res = delete(client_a)

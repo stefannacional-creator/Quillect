@@ -16,8 +16,9 @@ import tempfile
 import zipfile
 from typing import Any, Callable
 
-from services import storage_service
+from services import storage_service, stripe_service
 from services.storage_service import BUCKET_NAME, StorageError
+from services.stripe_service import BillingNotConfigured
 from services.supabase_client import get_client
 
 logger: logging.Logger = logging.getLogger(__name__)
@@ -170,9 +171,20 @@ def delete_account(user_id: str) -> None:
         .data
         or [{}]
     )[0]
-    if plan.get("stripe_subscription_id"):
-        # shortcut: cancelling the subscription here arrives with QUI-026; until then refuse.
-        raise AccountDeletionBlocked("Cancel your subscription before deleting your account.")
+    subscription_id = plan.get("stripe_subscription_id")
+    if subscription_id:
+        # Cancel first: nobody should be billed for an account that no longer exists.
+        try:
+            stripe_service.cancel_subscription(str(subscription_id))
+        except BillingNotConfigured as exc:
+            logger.error("Cannot cancel the subscription of user %s: %s", user_id, exc)
+            raise AccountDeletionBlocked(
+                "Your subscription cannot be cancelled right now, so the account cannot be deleted. "
+                "Please contact support."
+            ) from exc
+        except Exception as exc:
+            logger.exception("Could not cancel the subscription of user %s", user_id)
+            raise AccountDeletionError("Could not cancel your subscription.") from exc
 
     try:
         _remove_all_objects(user_id)
