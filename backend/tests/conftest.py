@@ -31,6 +31,11 @@ _pdf = types.ModuleType("services.pdf_service")
 _pdf.markdown_to_pdf = lambda markdown: b"%PDF-fake:" + markdown.encode("utf-8")  # type: ignore[attr-defined]
 sys.modules["services.pdf_service"] = _pdf
 
+# The agent pulls in langchain; tests that need one replace DocumentAgentService themselves.
+_agent = types.ModuleType("services.agent_service")
+_agent.DocumentAgentService = object  # type: ignore[attr-defined]
+sys.modules["services.agent_service"] = _agent
+
 
 @pytest.fixture
 def db() -> FakeSupabase:

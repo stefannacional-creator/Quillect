@@ -19,6 +19,7 @@ logger: logging.Logger = logging.getLogger(__name__)
 router = APIRouter()
 
 AGENT_TIMEOUT_SECONDS: int = int(os.getenv("AGENT_TIMEOUT_SECONDS", "120"))
+SAVE_TIMEOUT_SECONDS: int = 15
 billing: BillingService = BillingService()
 
 
@@ -45,6 +46,37 @@ class PdfRequest(BaseModel):
     filename: Optional[str] = "document"
 
 
+async def _save_completed_document(request: GenerateRequest, user_id: str, content: str) -> dict:
+    """Save a finished document and return the SSE event describing the outcome.
+
+    Never raises: a failed save must not hide or fail a document that was generated.
+    """
+    loop = asyncio.get_running_loop()
+    try:
+        saved = await asyncio.wait_for(
+            loop.run_in_executor(
+                None,
+                lambda: save_document(
+                    title=request.title,
+                    document_type=request.document_type,
+                    topic=request.topic,
+                    style=request.style or "professional",
+                    content=content,
+                    user_id=user_id,
+                ),
+            ),
+            timeout=SAVE_TIMEOUT_SECONDS,
+        )
+    except Exception:
+        logger.exception("Could not save the generated document for user %s", user_id)
+        return {
+            "type": "save_failed",
+            "reason": "error",
+            "message": "The document was generated but could not be saved.",
+        }
+    return {"type": "saved", "document_id": saved["id"], "title": saved["title"]}
+
+
 @router.post("/stream")
 async def generate_document_stream(
     request: GenerateRequest,
@@ -59,7 +91,9 @@ async def generate_document_stream(
       {"type": "section_written", "section_id": str, "heading": str}
       {"type": "tool_result",     "name": str, "result": str}
       {"type": "complete",        "document": str}
-      {"type": "usage",           "input_tokens": int, "output_tokens": int, "total_tokens": int}
+      {"type": "saved",           "document_id": str, "title": str}      (after complete)
+      {"type": "save_failed",     "reason": "error", "message": str}     (after complete)
+      {"type": "usage",          "input_tokens": int, "output_tokens": int, "total_tokens": int}
       {"type": "error",           "message": str}
     """
     user_id: str = str(user.id)
@@ -73,6 +107,8 @@ async def generate_document_stream(
     usage_snapshot: list[dict] = list()
 
     async def event_stream():
+        saved_document_id: str | None = None
+        save_attempted: bool = False
         try:
             async with asyncio.timeout(AGENT_TIMEOUT_SECONDS):
                 async for event in service.generate(
@@ -85,7 +121,20 @@ async def generate_document_stream(
                 ):
                     if event.get("type") == "usage":
                         usage_snapshot.append(event)
+
+                    follow_up: dict | None = None
+                    document: str = str(event.get("document") or "")
+                    # The agent can emit `complete` twice, so save only once. Save before the
+                    # client sees the document: closing the tab right after cannot lose it.
+                    if event.get("type") == "complete" and document and not save_attempted:
+                        save_attempted = True
+                        follow_up = await _save_completed_document(request, user_id, document)
+                        if follow_up["type"] == "saved":
+                            saved_document_id = str(follow_up["document_id"])
+
                     yield f"data: {json.dumps(event)}\n\n"
+                    if follow_up:
+                        yield f"data: {json.dumps(follow_up)}\n\n"
         except asyncio.TimeoutError:
             yield f"data: {json.dumps({'type': 'error', 'message': 'Generation timed out. Please try again.'})}\n\n"
         except Exception as exc:
@@ -103,6 +152,7 @@ async def generate_document_stream(
                             user_id=user_id,
                             input_tokens=int(ev.get("input_tokens", 0)),
                             output_tokens=int(ev.get("output_tokens", 0)),
+                            document_id=saved_document_id,
                         ),
                     )
                 except Exception:
