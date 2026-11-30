@@ -244,7 +244,7 @@ export default function DocumentEditor({ doc, token, onSaved, onExit, onOpenHist
         }}
       />
 
-      <div className="flex shrink-0 gap-1 border-b border-line px-5 pt-2 lg:hidden" role="tablist" aria-label="Editor view">
+      <div className="flex shrink-0 gap-1 border-b border-line px-5 pt-2 xl:hidden" role="tablist" aria-label="Editor view">
         {(["write", "preview"] as const).map((t) => (
           <button
             key={t}
@@ -259,11 +259,11 @@ export default function DocumentEditor({ doc, token, onSaved, onExit, onOpenHist
         ))}
       </div>
 
-      <div className="grid min-h-[26rem] flex-1 lg:grid-cols-2 lg:divide-x lg:divide-line">
-        <div className={`${tab === "write" ? "block" : "hidden"} min-h-0 lg:block`}>
+      <div className="grid min-h-[26rem] flex-1 xl:grid-cols-2 xl:divide-x xl:divide-line">
+        <div className={`${tab === "write" ? "block" : "hidden"} min-h-0 xl:block`}>
           <MarkdownEditor value={text} onChange={setText} onSave={() => void save()} />
         </div>
-        <div className={`${tab === "preview" ? "block" : "hidden"} min-h-0 overflow-y-auto bg-sunken p-5 lg:block`}>
+        <div className={`${tab === "preview" ? "block" : "hidden"} min-h-0 overflow-y-auto bg-sunken p-5 xl:block`}>
           <article className="doc" aria-label="Preview">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{previewText}</ReactMarkdown>
           </article>

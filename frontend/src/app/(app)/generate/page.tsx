@@ -241,12 +241,12 @@ export default function GeneratePage(): JSX.Element {
   };
 
   return (
-    // Phone and tablet: one column that scrolls with the page. From lg: two panels that scroll on their own.
-    <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-6 px-6 py-6 lg:min-h-0 lg:flex-row lg:overflow-hidden">
+    // Phone and tablet: one column that scrolls with the page. From xl: two panels that scroll on their own.
+    <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-6 px-6 py-6 xl:min-h-0 xl:flex-row xl:overflow-hidden">
       {/* Left panel — form + agent log */}
       <aside
         aria-label="Brief"
-        className="flex w-full shrink-0 flex-col gap-4 pb-4 lg:w-[400px] lg:overflow-y-auto"
+        className="flex w-full shrink-0 flex-col gap-4 pb-4 xl:w-[400px] xl:overflow-y-auto"
       >
         <DocumentForm completedCount={completedCount} onGenerate={handleGenerate} generating={generating} token={token} />
 
@@ -288,7 +288,7 @@ export default function GeneratePage(): JSX.Element {
       {/* Right panel — document preview */}
       <section
         aria-label="Document preview"
-        className="flex min-h-[28rem] min-w-0 flex-1 flex-col gap-4 lg:min-h-0"
+        className="flex min-h-[28rem] min-w-0 flex-1 flex-col gap-4 xl:min-h-0"
       >
         {notice && (
           <Banner>{notice}</Banner>
