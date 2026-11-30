@@ -187,6 +187,11 @@ def _get_row(user_id: str, document_id: str) -> dict[str, Any]:
     return rows[0]
 
 
+def get_document_row(user_id: str, document_id: str) -> dict[str, Any]:
+    """Raise DocumentNotFound unless this user owns the document. For features that hang off a document."""
+    return _get_row(user_id, document_id)
+
+
 def get_storage_usage(user_id: str) -> dict[str, int]:
     """How many documents the user has saved and how many bytes they take."""
     rows = (
@@ -585,6 +590,7 @@ def delete_document(user_id: str, document_id: str) -> None:
         logger.exception("Could not delete object %s", object_path(row))
         raise StorageError("Could not delete the document from storage.") from exc
     _get_client().table(VERSIONS_TABLE).delete().eq("document_id", str(document_id)).execute()
+    _get_client().table("document_shares").delete().eq("document_id", str(document_id)).execute()
     _get_client().table(TABLE_NAME).delete().eq("user_id", str(user_id)).eq(
         "id", str(document_id)
     ).execute()

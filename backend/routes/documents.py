@@ -13,6 +13,7 @@ and someone else's id both return the same 404.
 
 from __future__ import annotations
 
+import os
 import re
 import uuid
 
@@ -22,7 +23,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from middleware.auth import CurrentUser
 from routes import pdf_common
-from services import ratelimit, rewrite_service, storage_service
+from services import ratelimit, rewrite_service, share_service, storage_service
 from services.billing_service import BillingService
 from services.docx_service import markdown_to_docx
 from services.pdf_service import markdown_to_pdf
@@ -335,6 +336,49 @@ async def rewrite_my_document_section(
         "full_text": replace_body(content, section, result.replacement),
         "tokens": result.input_tokens + result.output_tokens,
     }
+
+
+class ShareRequest(BaseModel):
+    expires_in_days: int | None = None
+
+    @field_validator("expires_in_days")
+    @classmethod
+    def _choice(cls, value: int | None) -> int | None:
+        if value not in share_service.EXPIRY_CHOICES:
+            raise ValueError("Choose 7 days, 30 days, or no expiry.")
+        return value
+
+
+@router.post("/{document_id}/shares", status_code=status.HTTP_201_CREATED)
+def create_my_share(document_id: uuid.UUID, body: ShareRequest, user: CurrentUser) -> dict:
+    """Make a read-only link. The address is returned once and cannot be shown again."""
+    try:
+        share, token = share_service.create_share(str(user.id), str(document_id), body.expires_in_days)
+    except DocumentNotFound as exc:
+        raise _not_found() from exc
+    except share_service.TooManyShares as exc:
+        raise HTTPException(
+            status_code=409, detail=f"A document can have at most {share_service.MAX_ACTIVE_PER_DOCUMENT} active links. Revoke one first."
+        ) from exc
+    path = f"/s/{token}"
+    return {**share, "path": path, "url": f"{os.getenv('FRONTEND_URL', '').rstrip('/')}{path}"}
+
+
+@router.get("/{document_id}/shares")
+def list_my_shares(document_id: uuid.UUID, user: CurrentUser) -> list[dict]:
+    try:
+        return share_service.list_shares(str(user.id), str(document_id))
+    except DocumentNotFound as exc:
+        raise _not_found() from exc
+
+
+@router.delete("/{document_id}/shares/{share_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_my_share(document_id: uuid.UUID, share_id: uuid.UUID, user: CurrentUser) -> Response:
+    try:
+        share_service.revoke_share(str(user.id), str(document_id), str(share_id))
+    except share_service.ShareNotFound as exc:
+        raise _not_found() from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{document_id}/versions", response_model=list[VersionOut])

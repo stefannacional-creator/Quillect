@@ -10,6 +10,7 @@ from routes.billing import router as billing_router
 from routes.dashboard import router as dashboard_router
 from routes.documents import router as documents_router
 from routes.generate import router as generate_router
+from routes.public import router as public_router
 from routes.settings import router as settings_router
 from routes.storage import router as storage_router
 from routes.upload import router as upload_router
@@ -60,6 +61,7 @@ app.include_router(dashboard_router, prefix="/api/dashboard", tags=["dashboard"]
 app.include_router(settings_router, prefix="/api/settings", tags=["settings"])
 app.include_router(account_router, prefix="/api/account", tags=["account"])
 app.include_router(billing_router, prefix="/api/billing", tags=["billing"])
+app.include_router(public_router, prefix="/api/public", tags=["public"])
 
 
 @app.get("/health")

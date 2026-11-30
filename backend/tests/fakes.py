@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-TABLES_WITH_ID = {"documents", "usage_logs", "document_versions", "generation_jobs"}
+TABLES_WITH_ID = {"documents", "usage_logs", "document_versions", "generation_jobs", "document_shares"}
 
 
 class Result:
