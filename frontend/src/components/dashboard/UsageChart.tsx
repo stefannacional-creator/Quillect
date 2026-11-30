@@ -72,7 +72,7 @@ export default function UsageChart({ points, periodLabel }: Props) {
           aria-hidden
           className="flex h-40 shrink-0 flex-col justify-between text-right text-xs tabular-nums text-ink-3"
         >
-          <span>{max.toLocaleString()}</span>
+          <span>{total === 0 ? "" : max.toLocaleString()}</span>
           <span>0</span>
         </div>
 
@@ -108,20 +108,37 @@ export default function UsageChart({ points, periodLabel }: Props) {
                 />
               ))}
               {points.map((p, index) => {
-                const height: number = p.total_tokens
-                  ? Math.max(2, (p.total_tokens / max) * HEIGHT)
-                  : 0;
+                // Every day gets a faint full-height track, so a new account sees the chart it will
+                // fill. The bar on top is scaled to the busiest day; a day with no usage keeps a
+                // 2-unit stub on the baseline.
+                const used: boolean = p.total_tokens > 0;
+                const height: number = used ? Math.max(2, (p.total_tokens / max) * HEIGHT) : 2;
                 const fill: string =
-                  index === active ? "fill-ink" : index === today ? "fill-accent" : "fill-ink/30";
+                  index === active
+                    ? "fill-ink"
+                    : index === today
+                    ? "fill-accent"
+                    : used
+                    ? "fill-ink/30"
+                    : "fill-ink/20";
                 return (
-                  <rect
-                    key={p.date}
-                    x={index * SLOT + 1}
-                    y={HEIGHT - height}
-                    width={SLOT - 2}
-                    height={height}
-                    className={fill}
-                  />
+                  <g key={p.date}>
+                    <rect
+                      data-track
+                      x={index * SLOT + 1}
+                      y={0}
+                      width={SLOT - 2}
+                      height={HEIGHT}
+                      className="fill-ink/[0.06]"
+                    />
+                    <rect
+                      x={index * SLOT + 1}
+                      y={HEIGHT - height}
+                      width={SLOT - 2}
+                      height={height}
+                      className={fill}
+                    />
+                  </g>
                 );
               })}
             </svg>

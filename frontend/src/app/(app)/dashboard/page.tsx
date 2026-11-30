@@ -152,25 +152,6 @@ export default function DashboardPage(): JSX.Element {
   if (!data) return <div />;
 
   const { plan, tokens, storage, recent_documents: recent } = data;
-  const isNewAccount: boolean = tokens.used === 0 && storage.document_count === 0;
-
-  if (isNewAccount) {
-    return (
-      <div className="mx-auto w-full max-w-[1100px] px-6 py-8">
-        <h1 className="font-serif text-3xl font-medium tracking-tight text-ink">Dashboard</h1>
-        <div className="card mt-6 px-5 py-14 text-center">
-          <h2 className="font-serif text-2xl font-medium text-ink">Nothing here yet</h2>
-          <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-ink-2">
-            Your usage and documents will show up here once you have written your first one.
-          </p>
-          <Link href="/generate" className="btn-primary mt-6">
-            Generate your first document
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
   const percent: number = Math.round((tokens.used / Math.max(tokens.quota, 1)) * 100);
   const resets: string = formatUtcDay(tokens.resets_at);
   const upgrade = (
@@ -314,9 +295,12 @@ export default function DashboardPage(): JSX.Element {
             </Link>
           </div>
           {recent.length === 0 ? (
-            <p className="border-t border-line px-5 py-6 text-sm text-ink-3">
-              No saved documents yet.
-            </p>
+            <div className="border-t border-line px-5 py-6">
+              <p className="text-sm text-ink-3">No saved documents yet.</p>
+              <Link href="/generate" className="btn-primary mt-4">
+                Generate your first document
+              </Link>
+            </div>
           ) : (
             <ul className="divide-y divide-line border-t border-line">
               {recent.map((doc) => (
