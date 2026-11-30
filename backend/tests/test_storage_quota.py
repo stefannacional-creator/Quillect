@@ -130,7 +130,8 @@ def test_stream_reports_a_full_library_without_losing_the_document(db, monkeypat
 
     res = client.post("/api/generate/stream", json=BODY)
     events = [json.loads(b[6:]) for b in res.text.split("\n\n") if b.startswith("data: {")]
-    assert [e["type"] for e in events] == ["complete", "save_failed", "usage"]
+    assert [e["type"] for e in events if e["type"] != "job"] == ["complete", "save_failed", "usage"]
+    events = [e for e in events if e["type"] != "job"]
     assert events[1]["reason"] == "storage_quota" and "saved documents" in events[1]["message"]
     assert events[0]["document"]  # the user still gets the document
     assert len(db.tables["documents"]) == 1  # nothing new was saved

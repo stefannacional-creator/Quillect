@@ -48,7 +48,10 @@ def stream(make_client, monkeypatch):
             if block.startswith("data: "):
                 payload = block[len("data: "):]
                 out.append(payload if payload == "[DONE]" else json.loads(payload))
-        return out
+        # The first event names the job (QUI-035); most tests are about the events after it.
+        assert out[0]["type"] == "job"
+        run.job_id = out[0]["id"]
+        return out[1:]
 
     return run
 

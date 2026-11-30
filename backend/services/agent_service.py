@@ -91,10 +91,31 @@ class DocumentAgentService:
         style: str,
         additional_instructions: str | None,
         reference_content: str | None = None,
+        resume: dict | None = None,
     ) -> AsyncGenerator[dict, None]:
         """Yield SSE event dicts as the agent builds the document."""
 
         builder = DocumentBuilder(title=title, document_type=document_type, style=style)
+        # The job runner reads these to save progress, to keep partial work and to count tokens
+        # even when the run is stopped or fails (QUI-035).
+        self.builder = builder
+        self.input_tokens = 0
+        self.output_tokens = 0
+
+        resume_note = ""
+        if resume and resume.get("outline"):
+            builder.plan_outline(title, document_type, resume["outline"])
+            for section_id, section in (resume.get("sections") or {}).items():
+                builder.sections[section_id] = section
+                if section_id not in builder.order:
+                    builder.order.append(section_id)
+            done = [builder.sections[i]["heading"] for i in builder.order if i in builder.sections]
+            todo = [s["heading"] for s in resume["outline"] if s["id"] not in builder.sections]
+            resume_note = (
+                "\n\nThis run RESUMES an interrupted one. The outline is already planned and these sections are "
+                f"already written, so do NOT plan again and do NOT rewrite them: {', '.join(done) or 'none'}.\n"
+                f"Write ONLY the remaining sections ({', '.join(todo) or 'none'}), then call finalize_document."
+            )
 
         extra = (
             f"\n\nAdditional instructions: {additional_instructions}"
@@ -117,6 +138,7 @@ class DocumentAgentService:
             "2. Write every section with rich, detailed Markdown content.\n"
             "3. Call finalize_document when all sections are complete."
             + (RESUME_RULES if document_type in ATS_DOCUMENT_TYPES else "")
+            + resume_note
         )
 
         messages: list = [
@@ -134,6 +156,7 @@ class DocumentAgentService:
             if response.usage_metadata:
                 input_tokens += int(response.usage_metadata.get("input_tokens", 0))
                 output_tokens += int(response.usage_metadata.get("output_tokens", 0))
+                self.input_tokens, self.output_tokens = input_tokens, output_tokens
             # No tool calls â†’ agent finished (or gave up early)
             if not response.tool_calls:
                 if not builder.finalized:

@@ -1,16 +1,19 @@
-import json
 import asyncio
+import json
 import logging
 import os
+import time
+import uuid
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from middleware.auth import CurrentUser
 from services.agent_service import DocumentAgentService
-from services import brief_service
+from services import brief_service, job_service
 from services.billing_service import BillingService
 from routes import pdf_common
 from services import ratelimit
@@ -116,6 +119,197 @@ def brief_schemas() -> dict:
     return {"schemas": brief_service.SCHEMAS, "generic": brief_service.GENERIC_FIELDS}
 
 
+_DONE = object()
+HEARTBEAT_SECONDS: float = 15.0
+JOB_FIELDS: tuple[str, ...] = ("title", "document_type", "topic", "style", "additional_instructions", "reference_content")
+
+
+class _Run:
+    """A generation running in the background. The HTTP response only reads its queue."""
+
+    def __init__(self, job_id: str, user_id: str) -> None:
+        self.job_id = job_id
+        self.user_id = user_id
+        self.queue: asyncio.Queue = asyncio.Queue()
+        self.finished: asyncio.Event = asyncio.Event()
+        self.task: asyncio.Task | None = None
+
+
+# shortcut: runs live in this process, so one backend instance is assumed (QUI-035). With more than
+# one, a poll could reach a process that does not own the run; add a queue before scaling out.
+_RUNS: dict[str, _Run] = {}
+
+
+async def _blocking(fn, *args, **kwargs):
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, lambda: fn(*args, **kwargs))
+
+
+def _sse(event: dict) -> str:
+    return f"data: {json.dumps(event)}\n\n"
+
+
+async def _run_job(
+    run: _Run,
+    service,
+    request: GenerateRequest,
+    agent_topic: str,
+    job: dict,
+    resume: dict | None,
+) -> None:
+    """Write the document, saving progress as it goes, and always settle the job and its usage."""
+    user_id, job_id = run.user_id, run.job_id
+    saved_id: str | None = None
+    save_attempted = False
+    status, error = "complete", None
+    usage_event: dict | None = None
+    last_beat = time.monotonic()
+
+    async def snapshot(force: bool = False) -> None:
+        nonlocal last_beat
+        builder = getattr(service, "builder", None)
+        fields = {"outline": list(builder.outline), "sections": dict(builder.sections)} if builder is not None else {}
+        if not force and time.monotonic() - last_beat < HEARTBEAT_SECONDS:
+            return
+        await _blocking(job_service.heartbeat, user_id, job_id, **fields)
+        last_beat = time.monotonic()
+
+    try:
+        try:
+            async with asyncio.timeout(AGENT_TIMEOUT_SECONDS):
+                kwargs = {"resume": resume} if resume else {}
+                async for event in service.generate(
+                    title=request.title,
+                    document_type=request.document_type,
+                    topic=agent_topic,
+                    style=request.style or "professional",
+                    additional_instructions=request.additional_instructions,
+                    reference_content=request.reference_content,
+                    **kwargs,
+                ):
+                    kind = event.get("type")
+                    if kind == "usage":
+                        usage_event = event
+                    follow_up: dict | None = None
+                    document: str = str(event.get("document") or "")
+                    # The agent can emit `complete` twice, so save only once. Save before the
+                    # client sees the document: closing the tab right after cannot lose it.
+                    if kind == "complete" and document and not save_attempted:
+                        save_attempted = True
+                        follow_up = await _save_completed_document(request, user_id, document)
+                        if follow_up["type"] == "saved":
+                            saved_id = str(follow_up["document_id"])
+                    await snapshot(force=kind in ("outline_planned", "section_written"))
+                    run.queue.put_nowait(event)
+                    if follow_up:
+                        run.queue.put_nowait(follow_up)
+        except asyncio.TimeoutError:
+            status, error = "failed", "Generation timed out. Please try again."
+            run.queue.put_nowait({"type": "error", "message": error})
+        except asyncio.CancelledError:
+            status = "canceled"
+        except Exception as exc:
+            status, error = "failed", str(exc)
+            run.queue.put_nowait({"type": "error", "message": error})
+    finally:
+        try:
+            saved_id = await _settle_run(run, service, request, job, status, error, saved_id, usage_event, resume)
+        except Exception:
+            logger.exception("Could not settle generation job %s", job_id)
+        finally:
+            run.queue.put_nowait(_DONE)
+            run.finished.set()
+            _RUNS.pop(job_id, None)
+
+
+async def _settle_run(
+    run: _Run,
+    service,
+    request: GenerateRequest,
+    job: dict,
+    status: str,
+    error: str | None,
+    saved_id: str | None,
+    usage_event: dict | None,
+    resume: dict | None,
+) -> str | None:
+    """Keep partial work, record the tokens used exactly once, and close the job."""
+    user_id, job_id = run.user_id, run.job_id
+    builder = getattr(service, "builder", None)
+
+    # The user paid for the sections already written, so a stopped or failed run keeps them.
+    if status in ("failed", "canceled") and not saved_id and builder is not None and builder.sections:
+        partial = request.model_copy(update={"title": f"{request.title} (partial)"})
+        follow_up = await _save_completed_document(partial, user_id, builder.compile_document())
+        run.queue.put_nowait(follow_up)
+        if follow_up["type"] == "saved":
+            saved_id = str(follow_up["document_id"])
+
+    input_tokens = int(getattr(service, "input_tokens", 0) or 0) or int((usage_event or {}).get("input_tokens", 0))
+    output_tokens = int(getattr(service, "output_tokens", 0) or 0) or int((usage_event or {}).get("output_tokens", 0))
+    if input_tokens or output_tokens:
+        try:
+            await _blocking(billing.record_usage, user_id=user_id, input_tokens=input_tokens,
+                            output_tokens=output_tokens, document_id=saved_id)
+        except Exception:
+            logger.exception("Failed to record usage for user %s: input=%d output=%d", user_id, input_tokens, output_tokens)
+
+    fields: dict = {
+        "status": status,
+        "document_id": saved_id,
+        "error": error,
+        "input_tokens": int(job.get("input_tokens") or 0) + input_tokens,
+        "output_tokens": int(job.get("output_tokens") or 0) + output_tokens,
+    }
+    if builder is not None:
+        fields.update(outline=list(builder.outline), sections=dict(builder.sections))
+    await _blocking(job_service.heartbeat, user_id, job_id, **fields)
+    return saved_id
+
+
+def _launch(app, service, request: GenerateRequest, agent_topic: str, job: dict, resume: dict | None) -> _Run:
+    run = _Run(str(job["id"]), str(job["user_id"]))
+    _RUNS[run.job_id] = run
+    run.task = asyncio.create_task(_run_job(run, service, request, agent_topic, job, resume))
+
+    def ended(_task: asyncio.Task) -> None:
+        # Normally _run_job settles everything. A run cancelled before it even started never gets
+        # there, so make sure nobody waits for it forever.
+        run.finished.set()
+        run.queue.put_nowait(_DONE)
+        _RUNS.pop(run.job_id, None)
+
+    run.task.add_done_callback(ended)
+    return run
+
+
+async def _stream_run(run: _Run):
+    """Forward a run's events to the client. If the client leaves, the run carries on without it."""
+    yield _sse({"type": "job", "id": run.job_id})
+    while True:
+        item = await run.queue.get()
+        if item is _DONE:
+            break
+        yield _sse(item)
+    yield "data: [DONE]\n\n"
+
+
+def _sse_response(run: _Run) -> StreamingResponse:
+    return StreamingResponse(
+        _stream_run(run),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
+    )
+
+
+def _owned_job(user_id: str, job_id: str) -> dict:
+    try:
+        job = job_service.get_job(user_id, job_id)
+    except job_service.JobNotFound as exc:
+        raise HTTPException(status_code=404, detail="Job not found.") from exc
+    return job_service.settle(job, job_id in _RUNS)
+
+
 @router.post("/stream")
 async def generate_document_stream(
     request: GenerateRequest,
@@ -123,8 +317,12 @@ async def generate_document_stream(
     user: CurrentUser,
 ):
     """
-    SSE endpoint — streams agent events as the document is built.
+    SSE endpoint: starts a background run and streams its events.
+
+    The run does not depend on this connection. If the client drops, the document is still
+    written and saved, and its progress can be read from GET /jobs/{id}.
     Event shapes:
+      {"type": "job",             "id": str}                              (first)
       {"type": "tool_call",       "name": str, "args": dict}
       {"type": "outline_planned", "sections": list}
       {"type": "section_written", "section_id": str, "heading": str}
@@ -136,83 +334,75 @@ async def generate_document_stream(
       {"type": "error",           "message": str}
     """
     user_id: str = str(user.id)
-
     agent_topic: str = _prepare_brief(request)
 
     # Reject if the user has exhausted their monthly quota
     billing.check_quota(user_id)
 
-    service: DocumentAgentService = DocumentAgentService(
-        llm=http_request.app.state.llm
-    )
-    usage_snapshot: list[dict] = list()
+    current = job_service.active_job(user_id)
+    if current is not None and job_service.settle(current, str(current["id"]) in _RUNS)["status"] == "running":
+        return JSONResponse(
+            status_code=409,
+            content={"detail": "A document is already being written.", "job_id": str(current["id"])},
+        )
+    job_service.purge_old(user_id)
+    stored = {**request.model_dump(include=set(JOB_FIELDS)), "agent_topic": agent_topic}
+    job = job_service.create_job(user_id, stored)
+    service = DocumentAgentService(llm=http_request.app.state.llm)
+    return _sse_response(_launch(http_request.app, service, request, agent_topic, job, None))
 
-    async def event_stream():
-        saved_document_id: str | None = None
-        save_attempted: bool = False
+
+@router.get("/jobs/active")
+def active_job(user: CurrentUser) -> dict | None:
+    """The user's running or interrupted generation, so the page can offer to resume it."""
+    job = job_service.active_job(str(user.id))
+    if job is None:
+        return None
+    return job_service.view(job_service.settle(job, str(job["id"]) in _RUNS))
+
+
+@router.get("/jobs/{job_id}")
+def get_job(job_id: uuid.UUID, user: CurrentUser) -> dict:
+    return job_service.view(_owned_job(str(user.id), str(job_id)))
+
+
+@router.post("/jobs/{job_id}/cancel")
+async def cancel_job(job_id: uuid.UUID, user: CurrentUser) -> dict:
+    """Stop a run. Sections already written are kept as a partial document and the tokens are counted."""
+    user_id = str(user.id)
+    job = _owned_job(user_id, str(job_id))
+    run = _RUNS.get(str(job_id))
+    if run is not None and run.task is not None:
+        run.task.cancel()
         try:
-            async with asyncio.timeout(AGENT_TIMEOUT_SECONDS):
-                async for event in service.generate(
-                    title=request.title,
-                    document_type=request.document_type,
-                    topic=agent_topic,
-                    style=request.style or "professional",
-                    additional_instructions=request.additional_instructions,
-                    reference_content=request.reference_content,
-                ):
-                    if event.get("type") == "usage":
-                        usage_snapshot.append(event)
-
-                    follow_up: dict | None = None
-                    document: str = str(event.get("document") or "")
-                    # The agent can emit `complete` twice, so save only once. Save before the
-                    # client sees the document: closing the tab right after cannot lose it.
-                    if event.get("type") == "complete" and document and not save_attempted:
-                        save_attempted = True
-                        follow_up = await _save_completed_document(request, user_id, document)
-                        if follow_up["type"] == "saved":
-                            saved_document_id = str(follow_up["document_id"])
-
-                    yield f"data: {json.dumps(event)}\n\n"
-                    if follow_up:
-                        yield f"data: {json.dumps(follow_up)}\n\n"
+            await asyncio.wait_for(run.finished.wait(), timeout=15)
         except asyncio.TimeoutError:
-            yield f"data: {json.dumps({'type': 'error', 'message': 'Generation timed out. Please try again.'})}\n\n"
-        except Exception as exc:
-            yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
-        finally:
-            yield "data: [DONE]\n\n"
-            # Persist token usage after stream completes
-            if usage_snapshot:
-                ev: dict = usage_snapshot[0]
-                try:
-                    loop = asyncio.get_event_loop()
-                    await loop.run_in_executor(
-                        None,
-                        lambda: billing.record_usage(
-                            user_id=user_id,
-                            input_tokens=int(ev.get("input_tokens", 0)),
-                            output_tokens=int(ev.get("output_tokens", 0)),
-                            document_id=saved_document_id,
-                        ),
-                    )
-                except Exception:
-                    logger.exception(
-                        "Failed to record usage for user %s: input=%d output=%d",
-                        user_id,
-                        int(ev.get("input_tokens", 0)),
-                        int(ev.get("output_tokens", 0)),
-                    )
+            logger.warning("Job %s did not stop within 15 s", job_id)
+    closed = job_service.get_job(user_id, str(job_id))
+    if closed["status"] in ("running", "interrupted"):
+        # No live run, or one stopped before it could settle itself: close the job.
+        closed = {**closed, **job_service.update_job(user_id, str(job_id), status="canceled")}
+    return job_service.view(closed)
 
-    return StreamingResponse(
-        event_stream(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "X-Accel-Buffering": "no",
-            "Connection": "keep-alive",
-        },
-    )
+
+@router.post("/jobs/{job_id}/resume")
+async def resume_job(job_id: uuid.UUID, http_request: Request, user: CurrentUser):
+    """Continue an interrupted run: only the sections still missing are written."""
+    user_id = str(user.id)
+    job = _owned_job(user_id, str(job_id))
+    if job["status"] not in ("interrupted", "failed"):
+        raise HTTPException(status_code=409, detail="This job cannot be resumed.")
+    stored = dict(job["request"])
+    if not job.get("outline"):
+        raise HTTPException(status_code=409, detail="Nothing was written before the interruption. Start again.")
+    billing.check_quota(user_id)
+    request = GenerateRequest(**{k: stored.get(k) for k in JOB_FIELDS if stored.get(k) is not None})
+    agent_topic = str(stored.get("agent_topic") or request.topic)
+    job = {**job, **job_service.update_job(user_id, str(job_id), status="running", error=None, document_id=None,
+                                            heartbeat_at=datetime.now(timezone.utc).isoformat())}
+    service = DocumentAgentService(llm=http_request.app.state.llm)
+    resume = {"outline": job.get("outline") or [], "sections": job.get("sections") or {}}
+    return _sse_response(_launch(http_request.app, service, request, agent_topic, job, resume))
 
 
 @router.post("/save")
