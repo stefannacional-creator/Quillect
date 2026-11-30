@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from middleware.auth import CurrentUser
 from services.agent_service import DocumentAgentService
-from services import brief_service, job_service
+from services import brief_service, estimate_service, job_service
 from services.billing_service import BillingService
 from routes import pdf_common
 from services import ratelimit
@@ -111,6 +111,19 @@ def _prepare_brief(request: GenerateRequest) -> str:
         raise HTTPException(status_code=422, detail="Describe what the document should cover.")
     request.topic = topic
     return f"{topic}\n\n{brief}" if brief else topic
+
+
+class EstimateRequest(BaseModel):
+    document_type: str = Field(max_length=100)
+    input_chars: int = Field(default=0, ge=0, le=estimate_service.MAX_INPUT_CHARS)
+
+
+@router.post("/estimate")
+async def estimate_tokens(request: EstimateRequest, user: CurrentUser) -> dict:
+    """What a run is likely to use, as a range, against what is left of this month's tokens."""
+    user_id = str(user.id)
+    remaining = int(billing.get_quota(user_id)) - int(billing.get_monthly_usage(user_id))
+    return await _blocking(estimate_service.estimate, user_id, request.document_type, request.input_chars, remaining)
 
 
 @router.get("/brief-schemas")

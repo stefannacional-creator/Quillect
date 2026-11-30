@@ -274,6 +274,29 @@ export async function downloadAsDocx(
   saveBlob(blob, `${filename}.docx`);
 }
 
+export interface TokenEstimate {
+  low: number;
+  high: number;
+  remaining: number;
+  share_of_remaining: number | null;
+  confidence: "typical" | "rough";
+}
+
+/** A rough range for the tokens a run will use. Never a price, and never a limit. */
+export function fetchEstimate(
+  token: string,
+  documentType: string,
+  inputChars: number,
+  signal?: AbortSignal
+): Promise<TokenEstimate> {
+  return apiFetch<TokenEstimate>("/api/generate/estimate", {
+    token,
+    method: "POST",
+    body: { document_type: documentType, input_chars: inputChars },
+    signal,
+  });
+}
+
 export interface PdfTemplate {
   id: string;
   name: string;

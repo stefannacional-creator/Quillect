@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Paperclip, X, ChevronDown } from "lucide-react";
-import { uploadReference, type UploadResult } from "@/utils/api";
+import Link from "next/link";
+import { fetchEstimate, uploadReference, type TokenEstimate, type UploadResult } from "@/utils/api";
 import {
   DEFAULT_DOCUMENT_TYPE,
   DEFAULT_STYLE,
@@ -143,6 +144,26 @@ export default function DocumentForm({ onGenerate, generating, token, completedC
     setRestored(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [completedCount, draftKey]);
+
+  const [estimate, setEstimate] = useState<TokenEstimate | null>(null);
+  const inputChars: number =
+    (form.reference_content?.length ?? 0) + form.topic.length + form.additional_instructions.length + detailsSize(details);
+  // The estimate follows the document type and the size of the input, after a pause in typing.
+  useEffect(() => {
+    if (!token) return;
+    const controller: AbortController = new AbortController();
+    const timer = setTimeout(() => {
+      fetchEstimate(token, form.document_type, inputChars, controller.signal)
+        .then((e) => !controller.signal.aborted && setEstimate(e))
+        .catch(() => {
+          if (!controller.signal.aborted) setEstimate(null); // the estimate is a hint; the form works without it
+        });
+    }, 500);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [token, form.document_type, inputChars]);
 
   const shape = schemas ? schemaFor(schemas, form.document_type) : null;
   const structured: boolean = shape !== null && !shape.generic;
@@ -388,6 +409,26 @@ export default function DocumentForm({ onGenerate, generating, token, completedC
               <li key={p}>{p}</li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {estimate && (
+        <div className="text-xs leading-5 text-ink-3" aria-live="polite">
+          <p>
+            Estimate: about {estimate.low.toLocaleString()} to {estimate.high.toLocaleString()} tokens
+            {estimate.share_of_remaining !== null && <>, around {Math.max(1, Math.round(estimate.share_of_remaining * 100))}% of what is left this month</>}
+            {estimate.confidence === "rough" ? " (a rough figure, based on typical documents)" : " (based on your earlier documents)"}.
+          </p>
+          {estimate.low > estimate.remaining ? (
+            <p className="mt-1 text-danger">
+              That is more than you have left, so this run is unlikely to finish.{" "}
+              <Link href="/billing" className="underline underline-offset-2">
+                See plans
+              </Link>
+            </p>
+          ) : estimate.high > estimate.remaining / 2 ? (
+            <p className="mt-1 text-warn">This could use more than half of what you have left this month.</p>
+          ) : null}
         </div>
       )}
 

@@ -92,6 +92,10 @@ class FakeTable:
         self._filters.append(lambda r: r.get(column) is not None and r.get(column) < value)
         return self
 
+    def in_(self, column: str, values: list) -> "FakeTable":
+        self._filters.append(lambda r: r.get(column) in values)
+        return self
+
     def ilike(self, column: str, pattern: str) -> "FakeTable":
         regex = _like_to_regex(pattern)
         self._filters.append(lambda r: bool(regex.fullmatch(str(r.get(column, "")))))
