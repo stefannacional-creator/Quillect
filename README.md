@@ -91,6 +91,21 @@ npm run dev
 
 The Next.js dev server proxies all `/api/*` requests to `http://localhost:8000` automatically — no CORS config needed locally.
 
+### 3. Database migrations
+
+The schema lives in `supabase/migrations/NNNN_name.sql`. The deploy pipeline applies every file that
+is not yet recorded in the `schema_migrations` table, in filename order, before the backend deploys.
+To apply them by hand (needs a Supabase [access token](https://supabase.com/dashboard/account/tokens)):
+
+```bash
+SUPABASE_PROJECT_REF=<project ref> SUPABASE_ACCESS_TOKEN=<token> python scripts/apply_migrations.py
+```
+
+To change the schema, add a new numbered file; never edit one that has already been applied.
+Every statement must be safe to run twice (`create table if not exists`,
+`drop policy if exists` before `create policy`, `create or replace view`), and a file must not
+contain `begin` or `commit`.
+
 ---
 
 ## How it works
