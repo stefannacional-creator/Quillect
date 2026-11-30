@@ -255,6 +255,20 @@ export default function AuthForm({ notice, initialMode = "sign_in" }: AuthFormPr
             </button>
           </form>
 
+          {!isSignIn && (
+            <p className="mt-4 text-xs leading-5 text-ink-3">
+              By creating an account you agree to the{" "}
+              <Link href="/terms" className="underline underline-offset-2 hover:text-ink">
+                Terms
+              </Link>{" "}
+              and the{" "}
+              <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">
+                Privacy Policy
+              </Link>
+              .
+            </p>
+          )}
+
           {/* Toggle mode */}
           <p className="mt-6 text-sm text-ink-2">
             {isSignIn ? "No account yet?" : "Already have an account?"}

@@ -101,7 +101,7 @@ export default function PdfPreview({ open, onClose, token, title, source, onTemp
       try {
         const pdfjs = await import("pdfjs-dist");
         pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.js", import.meta.url).toString();
-        const doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+        const doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise;
         if (cancelled) return;
         const width: number = Math.max(240, box.clientWidth);
         const ratio: number = window.devicePixelRatio || 1;

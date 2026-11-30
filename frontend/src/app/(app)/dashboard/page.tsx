@@ -295,9 +295,21 @@ export default function DashboardPage(): JSX.Element {
             </Link>
           </div>
           {recent.length === 0 ? (
-            <div className="border-t border-line px-5 py-6">
-              <p className="text-sm text-ink-3">No saved documents yet.</p>
-              <Link href="/generate" className="btn-primary mt-4">
+            <div className="border-t border-line px-5 py-6" data-testid="first-run">
+              <p className="text-sm font-medium text-ink">Your first document in three steps</p>
+              <ol className="mt-3 space-y-2.5 text-sm leading-6 text-ink-2">
+                <li>
+                  <span className="font-medium text-ink">1. Write the brief.</span> Choose a type, say what it should cover, and generate.
+                  Choosing Resume (ATS) gives you a form for your details.
+                </li>
+                <li>
+                  <span className="font-medium text-ink">2. Make it yours.</span> Open it from Documents, edit the text, or ask for a section to be rewritten.
+                </li>
+                <li>
+                  <span className="font-medium text-ink">3. Take it with you.</span> Preview the PDF, choose its look, then download it as PDF or Word.
+                </li>
+              </ol>
+              <Link href="/generate" className="btn-primary mt-5">
                 Generate your first document
               </Link>
             </div>

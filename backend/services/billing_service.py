@@ -132,8 +132,22 @@ class BillingService:
         """Return the user's monthly token quota (plan default, or their override)."""
         return int(self.get_entitlements(user_id).monthly_tokens)
 
+    def get_daily_usage(self, user_id: str) -> int:
+        """Return total tokens consumed by the user since 00:00 UTC today."""
+        day_start: str = str(datetime.now(timezone.utc).strftime("%Y-%m-%dT00:00:00+00:00"))
+        rows = (
+            _supabase_client.table("usage_logs")
+            .select("total_tokens")
+            .eq("user_id", str(user_id))
+            .gte("created_at", day_start)
+            .execute()
+            .data
+            or []
+        )
+        return int(sum(int(r.get("total_tokens") or 0) for r in rows))
+
     def check_quota(self, user_id: str) -> None:
-        """Raise HTTP 402 if the user has exhausted their monthly token quota."""
+        """Raise HTTP 402 if the monthly quota is used up, or 429 if today's ceiling is reached."""
         used: int = int(self.get_monthly_usage(user_id))
         quota: int = int(self.get_quota(user_id))
         if used >= quota:
@@ -144,6 +158,14 @@ class BillingService:
                     f"({used:,} / {quota:,} tokens used). "
                     "Upgrade your plan to continue generating documents."
                 ),
+            )
+        # A ceiling per day, on top of the month, so one runaway day cannot spend the whole month
+        # (or the provider bill). DAILY_TOKEN_CEILING=0 turns it off.
+        ceiling: int = int(os.getenv("DAILY_TOKEN_CEILING", "150000"))
+        if ceiling > 0 and int(self.get_daily_usage(user_id)) >= ceiling:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=str("You have reached today's limit. It resets at midnight UTC, so you can carry on tomorrow."),
             )
 
     def record_usage(

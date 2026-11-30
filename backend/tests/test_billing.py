@@ -47,7 +47,8 @@ def test_override_replaces_the_plan_quota(db):
     assert billing.get_quota("u1") == 750_000
 
 
-def test_quota_check_blocks_exactly_at_the_limit(db):
+def test_quota_check_blocks_exactly_at_the_limit(db, monkeypatch):
+    monkeypatch.setenv("DAILY_TOKEN_CEILING", "0")  # this test is about the month, not the day
     quota = PLANS["free"].monthly_tokens
     db.seed("usage_logs", usage("u1", quota - 1))
     billing.check_quota("u1")  # one token left: allowed

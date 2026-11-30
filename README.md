@@ -101,6 +101,9 @@ To apply them by hand (needs a Supabase [access token](https://supabase.com/dash
 SUPABASE_PROJECT_REF=<project ref> SUPABASE_ACCESS_TOKEN=<token> python scripts/apply_migrations.py
 ```
 
+Going live: see [docs/LAUNCH.md](docs/LAUNCH.md) for the environment checklist, the order of steps,
+the smoke test (`python scripts/smoke.py <site> [<backend>]`) and the rollback notes.
+
 To change the schema, add a new numbered file; never edit one that has already been applied.
 Every statement must be safe to run twice (`create table if not exists`,
 `drop policy if exists` before `create policy`, `create or replace view`), and a file must not

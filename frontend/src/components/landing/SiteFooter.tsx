@@ -25,6 +25,8 @@ export default function SiteFooter() {
           <a href="#plans" className="transition-colors duration-200 hover:text-ink">Plans</a>
           <a href="#faq" className="transition-colors duration-200 hover:text-ink">FAQ</a>
           <a href="#contact" className="transition-colors duration-200 hover:text-ink">Contact</a>
+          <Link href="/privacy" className="transition-colors duration-200 hover:text-ink">Privacy</Link>
+          <Link href="/terms" className="transition-colors duration-200 hover:text-ink">Terms</Link>
           <Link href="/login" className="transition-colors duration-200 hover:text-ink">Sign in</Link>
         </nav>
       </div>
