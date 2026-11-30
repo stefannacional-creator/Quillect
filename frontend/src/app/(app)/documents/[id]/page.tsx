@@ -382,7 +382,7 @@ export default function DocumentPage(): JSX.Element {
 
         {!editingText && (
           <div className="border-b border-line px-5 py-2.5">
-            <TagEditor tags={doc.tags} onChange={changeTags} />
+            <TagEditor tags={doc.tags ?? []} onChange={changeTags} />
           </div>
         )}
 

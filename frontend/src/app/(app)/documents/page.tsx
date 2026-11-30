@@ -378,9 +378,9 @@ function DocumentsView(): JSX.Element {
                     >
                       <span className="min-w-0">
                         <span className="block truncate font-medium text-ink">{doc.title}</span>
-                        {doc.tags.length > 0 && (
+                        {(doc.tags ?? []).length > 0 && (
                           <span className="mt-1 flex flex-wrap gap-1">
-                            {doc.tags.map((t) => (
+                            {(doc.tags ?? []).map((t) => (
                               <span key={t} className="rounded-control border border-line px-1.5 py-0.5 text-[11px] text-ink-3">
                                 {t}
                               </span>
