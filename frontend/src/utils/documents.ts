@@ -14,6 +14,8 @@ export interface DocumentSummary {
   style: string;
   file_size: number;
   created_at: string;
+  version: number;
+  updated_at: string | null;
 }
 
 export interface DocumentDetail extends DocumentSummary {
@@ -97,4 +99,55 @@ export interface SaveRequest {
 /** Save a document the generator produced but could not save on its own ("Save now"). */
 export function saveDocument(token: string, request: SaveRequest): Promise<DocumentSummary> {
   return apiFetch<DocumentSummary>("/api/generate/save", { token, method: "POST", body: request });
+}
+
+// ── editing and versions (QUI-029) ──────────────────────────────────────────
+
+export interface VersionInfo {
+  version: number;
+  created_at: string | null;
+  source: "generated" | "edit" | "ai_rewrite" | "restore";
+  size: number;
+  note: string | null;
+  current: boolean;
+}
+
+export interface VersionDetail extends VersionInfo {
+  content: string;
+}
+
+/** Save new content. A 409 means the document changed elsewhere since `baseVersion`. */
+export function saveContent(
+  token: string,
+  id: string,
+  content: string,
+  baseVersion: number,
+  note?: string
+): Promise<DocumentDetail> {
+  return apiFetch<DocumentDetail>(`/api/documents/${id}/content`, {
+    token,
+    method: "PUT",
+    body: { content, base_version: baseVersion, note: note?.trim() || null },
+  });
+}
+
+export function listVersions(token: string, id: string): Promise<VersionInfo[]> {
+  return apiFetch<VersionInfo[]>(`/api/documents/${id}/versions`, { token });
+}
+
+export function getVersion(token: string, id: string, version: number): Promise<VersionDetail> {
+  return apiFetch<VersionDetail>(`/api/documents/${id}/versions/${version}`, { token });
+}
+
+export function restoreVersion(
+  token: string,
+  id: string,
+  version: number,
+  baseVersion: number
+): Promise<DocumentDetail> {
+  return apiFetch<DocumentDetail>(`/api/documents/${id}/versions/${version}/restore`, {
+    token,
+    method: "POST",
+    body: { base_version: baseVersion },
+  });
 }

@@ -7,6 +7,8 @@ interface Props {
   open: boolean;
   title: string;
   onClose: () => void;
+  /** A larger panel that scrolls inside itself, for content such as a version history. */
+  wide?: boolean;
   children: React.ReactNode;
 }
 
@@ -17,7 +19,7 @@ const FOCUSABLE =
  * A modal dialog. Focus moves into it when it opens, Tab stays inside, Escape or a click on
  * the dim background closes it, and focus returns to whatever opened it.
  */
-export default function Dialog({ open, title, onClose, children }: Props) {
+export default function Dialog({ open, title, onClose, wide = false, children }: Props) {
   const titleId: string = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   // Keep the latest onClose without re-running the focus effect on every parent render.
@@ -78,7 +80,7 @@ export default function Dialog({ open, title, onClose, children }: Props) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="card w-full max-w-md p-6 focus:outline-none"
+        className={`card w-full p-6 focus:outline-none ${wide ? "max-h-[88vh] max-w-3xl overflow-y-auto" : "max-w-md"}`}
       >
         <h2 id={titleId} className="font-serif text-xl font-medium tracking-tight text-ink">
           {title}

@@ -1,6 +1,5 @@
 import pytest
 
-from conftest import FAKE_DB
 from routes.documents import router
 from services import storage_service
 

@@ -5,9 +5,11 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowLeft, Check, Copy, Download, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, Download, History, Pencil, SquarePen, Trash2 } from "lucide-react";
 
 import { useApp } from "@/components/AppContext";
+import DocumentEditor from "@/components/editor/DocumentEditor";
+import VersionPanel from "@/components/editor/VersionPanel";
 import Sheet from "@/components/Sheet";
 import Banner from "@/components/ui/Banner";
 import Dialog from "@/components/ui/Dialog";
@@ -44,6 +46,9 @@ export default function DocumentPage(): JSX.Element {
   const [draft, setDraft] = useState<string>("");
   const [renameError, setRenameError] = useState<string | null>(null);
   const renameInput = useRef<HTMLInputElement>(null);
+
+  const [editingText, setEditingText] = useState<boolean>(false);
+  const [historyOpen, setHistoryOpen] = useState<boolean>(false);
 
   const [confirmDelete, setConfirmDelete] = useState<boolean>(false);
   const [deleting, setDeleting] = useState<boolean>(false);
@@ -249,13 +254,21 @@ export default function DocumentPage(): JSX.Element {
                 {doc.title}
               </h1>
               <p className="mt-0.5 text-xs text-ink-3">
-                {[doc.document_type, formatDate(doc.created_at), formatBytes(doc.file_size)].join(" · ")}
+                {[doc.document_type, formatDate(doc.updated_at ?? doc.created_at), `version ${doc.version}`, formatBytes(doc.file_size)].join(" · ")}
               </p>
             </div>
           )}
 
           {!editing && (
             <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-primary px-4 py-2" onClick={() => setEditingText(true)} disabled={editingText}>
+                <SquarePen className="icon" strokeWidth={1.5} />
+                Edit
+              </button>
+              <button type="button" className="btn-quiet" onClick={() => setHistoryOpen(true)}>
+                <History className="icon" strokeWidth={1.5} />
+                History
+              </button>
               <button type="button" className="btn-quiet" onClick={startRename}>
                 <Pencil className="icon" strokeWidth={1.5} />
                 Rename
@@ -312,12 +325,30 @@ export default function DocumentPage(): JSX.Element {
           </div>
         )}
 
-        <Sheet>
-          <article className="doc">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{doc.content}</ReactMarkdown>
-          </article>
-        </Sheet>
+        {editingText ? (
+          <DocumentEditor
+            doc={doc}
+            token={token}
+            onSaved={(updated) => setDoc(updated)}
+            onExit={() => setEditingText(false)}
+            onOpenHistory={() => setHistoryOpen(true)}
+          />
+        ) : (
+          <Sheet>
+            <article className="doc">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{doc.content}</ReactMarkdown>
+            </article>
+          </Sheet>
+        )}
       </div>
+
+      <VersionPanel
+        open={historyOpen}
+        token={token}
+        doc={doc}
+        onClose={() => setHistoryOpen(false)}
+        onRestored={(updated) => setDoc(updated)}
+      />
 
       <Dialog
         open={confirmDelete}
