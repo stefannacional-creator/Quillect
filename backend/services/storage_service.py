@@ -17,7 +17,7 @@ import logging
 import os
 import re
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from services.billing_service import BillingService
@@ -28,8 +28,11 @@ logger: logging.Logger = logging.getLogger(__name__)
 
 BUCKET_NAME: str = os.getenv("SUPABASE_STORAGE_BUCKET", "documents")
 TABLE_NAME: str = "documents"
+VERSIONS_TABLE: str = "document_versions"
+MAX_CONTENT_BYTES: int = 200 * 1024
+MAX_VERSIONS: int = 30
 
-LIST_COLUMNS: str = "id, title, document_type, topic, style, file_size, created_at"
+LIST_COLUMNS: str = "id, title, document_type, topic, style, file_size, created_at, version, updated_at"
 PUBLIC_FIELDS: tuple[str, ...] = tuple(c.strip() for c in LIST_COLUMNS.split(","))
 MAX_PAGE_SIZE: int = 50
 
@@ -42,6 +45,26 @@ class DocumentNotFound(Exception):
 
 class StorageError(Exception):
     """The storage bucket could not be read or written."""
+
+
+class VersionConflict(Exception):
+    """The caller edited an older version than the one stored."""
+
+    def __init__(self, current_version: int) -> None:
+        super().__init__(f"current version is {current_version}")
+        self.current_version = current_version
+
+
+class VersionNotFound(Exception):
+    pass
+
+
+class ContentTooLarge(Exception):
+    pass
+
+
+class EmptyContent(Exception):
+    pass
 
 
 class StorageQuotaExceeded(Exception):
@@ -61,7 +84,10 @@ def _slugify(text: str) -> str:
 
 def _public(row: dict[str, Any]) -> dict[str, Any]:
     """The fields the API exposes. Never the storage path or the owner's id."""
-    return {field: row.get(field) for field in PUBLIC_FIELDS}
+    out = {field: row.get(field) for field in PUBLIC_FIELDS}
+    out["version"] = int(out.get("version") or 1)  # rows from before 0008 are version 1
+    out["updated_at"] = out.get("updated_at") or out.get("created_at")
+    return out
 
 
 def object_path(row: dict[str, Any]) -> str:
@@ -276,6 +302,175 @@ def rename_document(user_id: str, document_id: str, title: str) -> dict[str, Any
     return _public(rows[0])
 
 
+def update_content(
+    user_id: str,
+    document_id: str,
+    content: str,
+    base_version: int,
+    source: str = "edit",
+    note: str | None = None,
+) -> dict[str, Any]:
+    """Replace a document's content, keeping the old content as a version (QUI-029).
+
+    Order matters: snapshot, then overwrite the object, then bump the row. If the overwrite
+    fails the snapshot is removed again, so a retry can take the same version number.
+    """
+    row = _get_row(user_id, document_id)
+    current = int(row.get("version") or 1)
+    if base_version != current:
+        raise VersionConflict(current)
+    if not content.strip():
+        raise EmptyContent()
+    data = content.encode("utf-8")
+    if len(data) > MAX_CONTENT_BYTES:
+        raise ContentTooLarge()
+
+    old = read_content(row)
+    if old == content:
+        return {**_public(row), "content": old}
+
+    growth = len(data) - int(row.get("file_size") or 0)
+    if growth > 0:
+        limits = _billing.get_entitlements(user_id)
+        if get_storage_usage(user_id)["used_bytes"] + growth > limits.max_storage_bytes:
+            raise StorageQuotaExceeded(
+                "bytes",
+                f"This edit would pass your {limits.max_storage_bytes // (1024 * 1024)} MB storage "
+                "limit. Delete a document or upgrade your plan to save more.",
+            )
+
+    client = _get_client()
+    snapshot = (
+        client.table(VERSIONS_TABLE)
+        .insert(
+            {
+                "document_id": str(document_id),
+                "user_id": str(user_id),
+                "version": current,
+                "content": old,
+                "size": len(old.encode("utf-8")),
+                "source": row.get("version_source") or "generated",
+                "note": row.get("version_note"),
+                "created_at": row.get("updated_at") or row.get("created_at"),
+            }
+        )
+        .execute()
+        .data[0]
+    )
+
+    def drop_snapshot() -> None:
+        try:
+            client.table(VERSIONS_TABLE).delete().eq("id", snapshot["id"]).execute()
+        except Exception:
+            logger.exception("Could not remove snapshot %s", snapshot["id"])
+
+    bucket = client.storage.from_(BUCKET_NAME)
+    try:
+        bucket.upload(
+            path=object_path(row),
+            file=data,
+            file_options={"content-type": "text/markdown; charset=utf-8", "upsert": "true"},
+        )
+    except Exception as exc:
+        drop_snapshot()
+        logger.exception("Could not overwrite object %s", object_path(row))
+        raise StorageError("Could not save the document to storage.") from exc
+
+    try:
+        updated = (
+            client.table(TABLE_NAME)
+            .update(
+                {
+                    "version": current + 1,
+                    "file_size": len(data),
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                    "version_source": source,
+                    "version_note": note,
+                }
+            )
+            .eq("id", str(document_id))
+            .eq("user_id", str(user_id))
+            .eq("version", current)
+            .execute()
+            .data
+        )
+    except Exception as exc:
+        updated = []
+        logger.exception("Could not update document %s", document_id)
+        failure: Exception | None = exc
+    else:
+        failure = None
+    if not updated:
+        # Someone else saved first, or the row could not be updated: put the old text back.
+        try:
+            bucket.upload(path=object_path(row), file=old.encode("utf-8"),
+                          file_options={"content-type": "text/markdown; charset=utf-8", "upsert": "true"})
+        except Exception:
+            logger.exception("Could not restore object %s", object_path(row))
+        drop_snapshot()
+        if failure is not None:
+            raise StorageError("Could not save the document.") from failure
+        raise VersionConflict(int(_get_row(user_id, document_id).get("version") or current))
+
+    _prune_versions(str(document_id))
+    return {**_public(updated[0]), "content": content}
+
+
+def _prune_versions(document_id: str) -> None:
+    rows = (
+        _get_client().table(VERSIONS_TABLE).select("id, version").eq("document_id", document_id)
+        .order("version", desc=True).execute().data
+        or []
+    )
+    for old in rows[MAX_VERSIONS:]:
+        _get_client().table(VERSIONS_TABLE).delete().eq("id", old["id"]).execute()
+
+
+def list_versions(user_id: str, document_id: str) -> list[dict[str, Any]]:
+    """The current version first, then the saved ones, newest first."""
+    row = _get_row(user_id, document_id)
+    snapshots = (
+        _get_client().table(VERSIONS_TABLE)
+        .select("version, size, source, note, created_at")
+        .eq("document_id", str(document_id)).eq("user_id", str(user_id))
+        .order("version", desc=True).execute().data
+        or []
+    )
+    current = {
+        "version": int(row.get("version") or 1),
+        "created_at": row.get("updated_at") or row.get("created_at"),
+        "source": row.get("version_source") or "generated",
+        "size": int(row.get("file_size") or 0),
+        "note": row.get("version_note"),
+        "current": True,
+    }
+    return [current] + [{**{k: s.get(k) for k in ("version", "created_at", "source", "size", "note")}, "current": False} for s in snapshots]
+
+
+def get_version(user_id: str, document_id: str, version: int) -> dict[str, Any]:
+    row = _get_row(user_id, document_id)
+    if version == int(row.get("version") or 1):
+        meta = list_versions(user_id, document_id)[0]
+        return {**meta, "content": read_content(row)}
+    rows = (
+        _get_client().table(VERSIONS_TABLE).select("*")
+        .eq("document_id", str(document_id)).eq("user_id", str(user_id)).eq("version", version)
+        .execute().data
+        or []
+    )
+    if not rows:
+        raise VersionNotFound(str(version))
+    snap = rows[0]
+    return {"version": version, "created_at": snap["created_at"], "source": snap["source"], "size": snap["size"],
+            "note": snap.get("note"), "current": False, "content": snap["content"]}
+
+
+def restore_version(user_id: str, document_id: str, version: int, base_version: int) -> dict[str, Any]:
+    target = get_version(user_id, document_id, version)
+    return update_content(user_id, document_id, target["content"], base_version,
+                          source="restore", note=f"Restored version {version}")
+
+
 def delete_document(user_id: str, document_id: str) -> None:
     """Delete the stored file first, then the row. If the file cannot be deleted the row stays."""
     row = _get_row(user_id, document_id)
@@ -284,6 +479,7 @@ def delete_document(user_id: str, document_id: str) -> None:
     except Exception as exc:
         logger.exception("Could not delete object %s", object_path(row))
         raise StorageError("Could not delete the document from storage.") from exc
+    _get_client().table(VERSIONS_TABLE).delete().eq("document_id", str(document_id)).execute()
     _get_client().table(TABLE_NAME).delete().eq("user_id", str(user_id)).eq(
         "id", str(document_id)
     ).execute()

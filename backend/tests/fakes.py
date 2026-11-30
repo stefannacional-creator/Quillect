@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-TABLES_WITH_ID = {"documents", "usage_logs"}
+TABLES_WITH_ID = {"documents", "usage_logs", "document_versions"}
 
 
 class Result:
@@ -162,6 +162,10 @@ class FakeTable:
         if self._name in TABLES_WITH_ID:
             row.setdefault("id", str(uuid.uuid4()))
         row.setdefault("created_at", datetime.now(timezone.utc).isoformat())
+        if self._name == "documents":  # the column defaults of 0008_document_versions.sql
+            row.setdefault("version", 1)
+            row.setdefault("version_source", "generated")
+            row.setdefault("updated_at", row["created_at"])
         self._store.append(row)
         return dict(row)
 
@@ -179,7 +183,7 @@ class FakeBucket:
 
     def upload(self, path: str, file: bytes, file_options: dict | None = None) -> None:
         self._check("upload")
-        if path in self.objects:
+        if path in self.objects and str((file_options or {}).get("upsert", "")).lower() != "true":
             raise RuntimeError("The resource already exists")
         self.objects[path] = bytes(file)
 
