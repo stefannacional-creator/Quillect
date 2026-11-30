@@ -1,9 +1,15 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Paperclip, X, ChevronDown } from "lucide-react";
 import { uploadReference, type UploadResult } from "@/utils/api";
-import { DOCUMENT_TYPES, STYLES } from "@/utils/documentOptions";
+import {
+  DEFAULT_DOCUMENT_TYPE,
+  DEFAULT_STYLE,
+  DOCUMENT_TYPES,
+  STYLES,
+} from "@/utils/documentOptions";
+import { fetchSettings } from "@/utils/settings";
 
 export interface FormData {
   title: string;
@@ -23,11 +29,41 @@ interface Props {
 export default function DocumentForm({ onGenerate, generating, token }: Props) {
   const [form, setForm] = useState<FormData>({
     title: "",
-    document_type: "Business Report",
+    document_type: DEFAULT_DOCUMENT_TYPE,
     topic: "",
-    style: "professional",
+    style: DEFAULT_STYLE,
     additional_instructions: "",
   });
+
+  // Start from the user's saved defaults. Only fields still at their starting value are
+  // filled in, so anything typed while the request was in flight is kept, and a failed or
+  // slow request never blocks the form.
+  const defaultsApplied = useRef<boolean>(false);
+  useEffect(() => {
+    if (!token || defaultsApplied.current) return;
+    defaultsApplied.current = true;
+    fetchSettings(token)
+      .then((saved) =>
+        setForm((current) => ({
+          ...current,
+          document_type:
+            current.document_type === DEFAULT_DOCUMENT_TYPE && saved.default_document_type
+              ? saved.default_document_type
+              : current.document_type,
+          style:
+            current.style === DEFAULT_STYLE && saved.default_style
+              ? saved.default_style
+              : current.style,
+          additional_instructions:
+            current.additional_instructions === "" && saved.default_instructions
+              ? saved.default_instructions
+              : current.additional_instructions,
+        }))
+      )
+      .catch(() => {
+        // keep the built-in defaults
+      });
+  }, [token]);
 
   const [referenceFile, setReferenceFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);

@@ -12,6 +12,7 @@ import { Loader2 } from "lucide-react";
 import { supabase, supabaseConfigured } from "@/utils/supabase";
 import type { AuthMode } from "@/types/auth.types";
 import Wordmark from "@/components/Wordmark";
+import Banner from "@/components/ui/Banner";
 
 // ---------------------------------------------------------------------------
 // A typeset sample of what the product produces. Pure markup, no real data.
@@ -63,7 +64,8 @@ function SampleSheet(): JSX.Element {
 // ---------------------------------------------------------------------------
 
 /** Full-page auth gate rendered when no active session exists. */
-export default function AuthForm(): JSX.Element {
+/** `notice` is a one-line message shown above the form, e.g. after deleting an account. */
+export default function AuthForm({ notice }: { notice?: string }): JSX.Element {
   const [mode, setMode] = useState<AuthMode>(String("sign_in") as AuthMode);
   const [email, setEmail] = useState<string>(String(""));
   const [password, setPassword] = useState<string>(String(""));
@@ -159,6 +161,12 @@ export default function AuthForm(): JSX.Element {
       <main className="flex items-center justify-center border-line bg-paper px-6 py-12 lg:border-l">
         <div className="w-full max-w-sm">
           <Wordmark className="mb-12 lg:hidden" />
+
+          {notice && (
+            <div className="mb-8">
+              <Banner>{notice}</Banner>
+            </div>
+          )}
 
           <h2 className="font-serif text-3xl font-medium tracking-tight text-ink">
             {isSignIn ? "Sign in" : "Create an account"}
