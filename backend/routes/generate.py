@@ -6,10 +6,11 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from middleware.auth import CurrentUser
 from services.agent_service import DocumentAgentService
+from services import brief_service
 from services.billing_service import BillingService
 from routes import pdf_common
 from services import ratelimit
@@ -29,9 +30,10 @@ billing: BillingService = BillingService()
 class GenerateRequest(BaseModel):
     title: str
     document_type: str
-    topic: str
+    topic: str = Field(default="", max_length=10_000)
     style: Optional[str] = "professional"
     additional_instructions: Optional[str] = None
+    details: Optional[dict] = None  # structured input for the document type (QUI-032)
     reference_content: Optional[str] = None  # extracted text from uploaded file
 
 
@@ -86,6 +88,34 @@ async def _save_completed_document(request: GenerateRequest, user_id: str, conte
     return {"type": "saved", "document_id": saved["id"], "title": saved["title"]}
 
 
+def _prepare_brief(request: GenerateRequest) -> str:
+    """Validate the structured details and return the text the agent writes from.
+
+    As a side effect `request.topic` becomes the short summary that is saved with the document,
+    so the library list reads well even when the brief came from a form.
+    """
+    topic: str = request.topic.strip()
+    try:
+        details = brief_service.validate_details(request.document_type, request.details)
+        summary, brief = brief_service.build_brief(request.document_type, details)
+    except brief_service.DetailsError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    if brief_service.has_schema(request.document_type):
+        request.topic = topic or summary
+        return f"{brief}\n\nAdditional notes: {topic}" if topic else brief
+    if not topic:
+        raise HTTPException(status_code=422, detail="Describe what the document should cover.")
+    request.topic = topic
+    return f"{topic}\n\n{brief}" if brief else topic
+
+
+@router.get("/brief-schemas")
+def brief_schemas() -> dict:
+    """The fields each document type asks for. Types not listed use the free-text brief."""
+    return {"schemas": brief_service.SCHEMAS, "generic": brief_service.GENERIC_FIELDS}
+
+
 @router.post("/stream")
 async def generate_document_stream(
     request: GenerateRequest,
@@ -107,6 +137,8 @@ async def generate_document_stream(
     """
     user_id: str = str(user.id)
 
+    agent_topic: str = _prepare_brief(request)
+
     # Reject if the user has exhausted their monthly quota
     billing.check_quota(user_id)
 
@@ -123,7 +155,7 @@ async def generate_document_stream(
                 async for event in service.generate(
                     title=request.title,
                     document_type=request.document_type,
-                    topic=request.topic,
+                    topic=agent_topic,
                     style=request.style or "professional",
                     additional_instructions=request.additional_instructions,
                     reference_content=request.reference_content,

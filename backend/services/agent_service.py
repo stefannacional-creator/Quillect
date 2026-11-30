@@ -66,7 +66,8 @@ RESUME_RULES = (
     "- Under Experience use `###` for 'Job title, Company', an italic line for place and dates, then `-` bullets that start with an action verb and carry a number or result where the brief gives one.\n"
     "- No tables, columns, images, emoji or code blocks. Put a blank line before every list.\n"
     "- Short: sections are a few lines or bullets, the whole resume fits one or two pages.\n"
-    "- Use the exact keywords from the brief and any reference. Never invent employers, dates, degrees or figures; leave out what was not given."
+    "- Use the exact keywords from the brief and any reference. Never invent employers, dates, degrees or figures; leave out what was not given.\n"
+    "- Copy the name, contact line, job titles, companies and dates exactly as given in RESUME DETAILS. Do not add skills, tools or achievements that are not in them."
 )
 
 
