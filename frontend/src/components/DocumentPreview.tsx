@@ -3,9 +3,11 @@
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Download, Copy, Check } from "lucide-react";
+import { Download, Copy, Check, Eye } from "lucide-react";
 import LoadingState from "@/components/LoadingState";
 import Sheet from "@/components/Sheet";
+import PdfPreview from "@/components/PdfPreview";
+import { useApp } from "@/components/AppContext";
 import { downloadAsPdf } from "@/utils/api";
 
 interface Props {
@@ -19,6 +21,8 @@ interface Props {
 export default function DocumentPreview({ document, generating, title = "document", style, documentType }: Props) {
   const [copied, setCopied] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const { token } = useApp();
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(document);
@@ -29,7 +33,7 @@ export default function DocumentPreview({ document, generating, title = "documen
   const handleDownloadPdf = async () => {
     setPdfLoading(true);
     try {
-      await downloadAsPdf(document, title, { style, documentType });
+      await downloadAsPdf(token, document, title, { style, documentType });
     } finally {
       setPdfLoading(false);
     }
@@ -79,6 +83,10 @@ export default function DocumentPreview({ document, generating, title = "documen
                 </>
               )}
             </button>
+            <button onClick={() => setPreviewOpen(true)} className="btn-quiet">
+              <Eye className="icon" strokeWidth={1.5} />
+              Preview PDF
+            </button>
             <button onClick={handleDownloadPdf} disabled={pdfLoading} className="btn-quiet">
               <Download className="icon" strokeWidth={1.5} />
               {pdfLoading ? "Building PDF" : "Download PDF"}
@@ -99,6 +107,13 @@ export default function DocumentPreview({ document, generating, title = "documen
           </article>
         )}
       </Sheet>
+      <PdfPreview
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        token={token}
+        title={title}
+        source={{ kind: "text", markdown: document, style: style ?? "professional", documentType: documentType ?? "" }}
+      />
     </div>
   );
 }

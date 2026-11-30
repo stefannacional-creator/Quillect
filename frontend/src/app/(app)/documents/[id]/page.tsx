@@ -5,11 +5,12 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowLeft, Check, Copy, Download, History, Pencil, SquarePen, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, Download, Eye, History, Pencil, SquarePen, Trash2 } from "lucide-react";
 
 import { useApp } from "@/components/AppContext";
 import DocumentEditor from "@/components/editor/DocumentEditor";
 import VersionPanel from "@/components/editor/VersionPanel";
+import PdfPreview from "@/components/PdfPreview";
 import Sheet from "@/components/Sheet";
 import Banner from "@/components/ui/Banner";
 import Dialog from "@/components/ui/Dialog";
@@ -49,6 +50,7 @@ export default function DocumentPage(): JSX.Element {
 
   const [editingText, setEditingText] = useState<boolean>(false);
   const [historyOpen, setHistoryOpen] = useState<boolean>(false);
+  const [previewOpen, setPreviewOpen] = useState<boolean>(false);
 
   const [confirmDelete, setConfirmDelete] = useState<boolean>(false);
   const [deleting, setDeleting] = useState<boolean>(false);
@@ -295,6 +297,10 @@ export default function DocumentPage(): JSX.Element {
                 <Download className="icon" strokeWidth={1.5} />
                 {downloading === "md" ? "Preparing" : "Markdown"}
               </button>
+              <button type="button" className="btn-quiet" onClick={() => setPreviewOpen(true)}>
+                <Eye className="icon" strokeWidth={1.5} />
+                Preview PDF
+              </button>
               <button
                 type="button"
                 className="btn-quiet"
@@ -341,6 +347,15 @@ export default function DocumentPage(): JSX.Element {
           </Sheet>
         )}
       </div>
+
+      <PdfPreview
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        token={token}
+        title={doc.title}
+        source={{ kind: "saved", id: doc.id, storedTemplate: doc.pdf_template, style: doc.style, documentType: doc.document_type }}
+        onTemplateKept={(t) => setDoc((d) => (d ? { ...d, pdf_template: t } : d))}
+      />
 
       <VersionPanel
         open={historyOpen}

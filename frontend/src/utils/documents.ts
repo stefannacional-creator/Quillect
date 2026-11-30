@@ -16,6 +16,7 @@ export interface DocumentSummary {
   created_at: string;
   version: number;
   updated_at: string | null;
+  pdf_template: string | null;
 }
 
 export interface DocumentDetail extends DocumentSummary {
@@ -63,6 +64,11 @@ export function renameDocument(token: string, id: string, title: string): Promis
     method: "PATCH",
     body: { title },
   });
+}
+
+/** Choose the PDF template a document downloads with. null means automatic. */
+export function setPdfTemplate(token: string, id: string, template: string | null): Promise<DocumentSummary> {
+  return apiFetch<DocumentSummary>(`/api/documents/${id}`, { token, method: "PATCH", body: { pdf_template: template } });
 }
 
 export function deleteDocument(token: string, id: string): Promise<void> {

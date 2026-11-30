@@ -157,15 +157,41 @@ export async function uploadReference(file: File, token: string): Promise<Upload
  * choose how the PDF is designed.
  */
 export async function downloadAsPdf(
+  token: string,
   markdown: string,
   filename: string,
-  look?: { style?: string; documentType?: string }
+  look?: { style?: string; documentType?: string; template?: string | null }
 ): Promise<void> {
   const blob: Blob = await apiFetchBlob("/api/generate/pdf", {
+    token,
     method: "POST",
-    body: { markdown, filename, style: look?.style, document_type: look?.documentType },
+    body: {
+      markdown,
+      filename,
+      style: look?.style,
+      document_type: look?.documentType,
+      template: look?.template ?? undefined,
+    },
   });
   saveBlob(blob, `${filename}.pdf`);
+}
+
+export interface PdfTemplate {
+  id: string;
+  name: string;
+  description: string;
+}
+
+/** The PDF templates and which one a document of this style and type gets by default. */
+export function fetchPdfTemplates(
+  token: string,
+  style?: string,
+  documentType?: string
+): Promise<{ templates: PdfTemplate[]; default: string }> {
+  const q: URLSearchParams = new URLSearchParams();
+  if (style) q.set("style", style);
+  if (documentType) q.set("document_type", documentType);
+  return apiFetch(`/api/generate/pdf-templates?${q.toString()}`, { token });
 }
 
 /**
