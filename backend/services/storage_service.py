@@ -32,7 +32,9 @@ VERSIONS_TABLE: str = "document_versions"
 MAX_CONTENT_BYTES: int = 200 * 1024
 MAX_VERSIONS: int = 30
 
-LIST_COLUMNS: str = "id, title, document_type, topic, style, file_size, created_at, version, updated_at, pdf_template"
+LIST_COLUMNS: str = (
+    "id, title, document_type, topic, style, file_size, created_at, version, updated_at, pdf_template, favorite, tags"
+)
 PUBLIC_FIELDS: tuple[str, ...] = tuple(c.strip() for c in LIST_COLUMNS.split(","))
 MAX_PAGE_SIZE: int = 50
 
@@ -87,12 +89,59 @@ def _public(row: dict[str, Any]) -> dict[str, Any]:
     out = {field: row.get(field) for field in PUBLIC_FIELDS}
     out["version"] = int(out.get("version") or 1)  # rows from before 0008 are version 1
     out["updated_at"] = out.get("updated_at") or out.get("created_at")
+    out["favorite"] = bool(out.get("favorite"))
+    out["tags"] = list(out.get("tags") or [])
     return out
 
 
 def object_path(row: dict[str, Any]) -> str:
     # Rows saved before QUI-017 have no storage_path; their object sits at the bucket root.
     return str(row.get("storage_path") or row["file_name"])
+
+
+MAX_TAGS: int = 10
+MAX_TAG_LENGTH: int = 30
+_TAG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9 -]*$")
+SORTS: dict[str, tuple[str, bool]] = {
+    "newest": ("created_at", True),
+    "oldest": ("created_at", False),
+    "edited": ("updated_at", True),
+    "title": ("title", False),
+}
+
+
+def clean_tags(tags: list[str]) -> list[str]:
+    """Trim and lower-case tags, drop repeats, and refuse anything that is not a plain word or phrase."""
+    out: list[str] = []
+    for raw in tags:
+        tag = re.sub(r"\s+", " ", str(raw).strip().lower())
+        if not tag:
+            continue
+        if len(tag) > MAX_TAG_LENGTH or not _TAG_PATTERN.match(tag):
+            raise ValueError(f"Tags are 1 to {MAX_TAG_LENGTH} letters, digits, spaces or hyphens: {raw!r}")
+        if tag not in out:
+            out.append(tag)
+    if len(out) > MAX_TAGS:
+        raise ValueError(f"A document can have at most {MAX_TAGS} tags.")
+    return out
+
+
+def encode_offset(offset: int) -> str:
+    return base64.urlsafe_b64encode(f"o:{offset}".encode()).decode("ascii")
+
+
+def decode_offset(cursor: str) -> int:
+    """The offset inside a cursor from encode_offset. Raises ValueError for anything else."""
+    try:
+        raw = base64.b64decode(cursor.replace("-", "+").replace("_", "/").encode("ascii"), validate=True).decode()
+        if not raw.startswith("o:"):
+            raise ValueError
+        value = int(raw[2:])
+        if value < 0:
+            raise ValueError
+    except Exception as exc:
+        raise ValueError("Invalid cursor") from exc
+    return value
 
 
 def _escape_like(text: str) -> str:
@@ -252,22 +301,73 @@ def save_document(
 
 
 def list_documents(
-    user_id: str, limit: int = 20, cursor: str | None = None, q: str | None = None
+    user_id: str,
+    limit: int = 20,
+    cursor: str | None = None,
+    q: str | None = None,
+    *,
+    favorite: bool = False,
+    tags: list[str] | None = None,
+    document_type: str | None = None,
+    sort: str = "newest",
 ) -> tuple[list[dict[str, Any]], str | None]:
-    """Return one page of the user's documents, newest first, and the cursor for the next page."""
+    """Return one page of the user's documents and the cursor for the next page.
+
+    Newest first pages by created_at. The other orders page by offset, which is exact for a list
+    nobody is changing and good enough for a library; a delete between pages can skip one row.
+    """
     size = max(1, min(int(limit), MAX_PAGE_SIZE))
+    column, descending = SORTS[sort]
     query = _get_client().table(TABLE_NAME).select(LIST_COLUMNS).eq("user_id", str(user_id))
     if q and q.strip():
         query = query.ilike("title", f"%{_escape_like(q.strip())}%")
-    if cursor:
-        # shortcut: the cursor is the last row's created_at, so two rows with an identical
-        # timestamp could be split across pages. Fine at this volume; add the id if it matters.
-        query = query.lt("created_at", decode_cursor(cursor))
-    rows = query.order("created_at", desc=True).limit(size + 1).execute().data or []
+    if favorite:
+        query = query.eq("favorite", True)
+    if document_type:
+        query = query.eq("document_type", document_type)
+    if tags:
+        query = query.contains("tags", clean_tags(tags))
 
+    if sort == "newest":
+        if cursor:
+            # shortcut: the cursor is the last row's created_at, so two rows with an identical
+            # timestamp could be split across pages. Fine at this volume; add the id if it matters.
+            query = query.lt("created_at", decode_cursor(cursor))
+        rows = query.order("created_at", desc=True).limit(size + 1).execute().data or []
+        page = rows[:size]
+        next_cursor = encode_cursor(str(page[-1]["created_at"])) if len(rows) > size else None
+        return [_public(r) for r in page], next_cursor
+
+    offset = decode_offset(cursor) if cursor else 0
+    rows = (
+        query.order(column, desc=descending).order("id").range(offset, offset + size).execute().data or []
+    )
     page = rows[:size]
-    next_cursor = encode_cursor(str(page[-1]["created_at"])) if len(rows) > size else None
-    return [_public(r) for r in page], next_cursor
+    return [_public(r) for r in page], encode_offset(offset + size) if len(rows) > size else None
+
+
+def list_tags(user_id: str) -> list[dict[str, Any]]:
+    """The tags this user has in use, with how many documents carry each."""
+    rows = _get_client().table(TABLE_NAME).select("tags").eq("user_id", str(user_id)).execute().data or []
+    counts: dict[str, int] = {}
+    for row in rows:
+        for tag in row.get("tags") or []:
+            counts[tag] = counts.get(tag, 0) + 1
+    return [{"tag": t, "count": n} for t, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+
+
+def duplicate_document(user_id: str, document_id: str) -> dict[str, Any]:
+    """Copy a document's current text, type, style, tags and PDF look as a new document.
+
+    It goes through save_document, so the plan's document and storage limits apply, and the copy
+    has no history and is not a favourite.
+    """
+    row = _get_row(user_id, document_id)
+    copy = save_document(
+        f"Copy of {row['title']}"[:200], row["document_type"], row["topic"], row["style"], read_content(row), user_id
+    )
+    carry = {k: row[k] for k in ("tags", "pdf_template") if row.get(k)}
+    return update_fields(user_id, copy["id"], carry) if carry else copy
 
 
 def get_document(user_id: str, document_id: str) -> dict[str, Any]:

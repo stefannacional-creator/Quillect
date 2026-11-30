@@ -57,6 +57,8 @@ class DocumentOut(BaseModel):
     version: int = 1
     updated_at: str | None = None
     pdf_template: str | None = None
+    favorite: bool = False
+    tags: list[str] = []
 
 
 class DocumentWithContent(DocumentOut):
@@ -73,6 +75,8 @@ class UpdateRequest(BaseModel):
 
     title: str | None = None
     pdf_template: str | None = None
+    favorite: bool | None = None
+    tags: list[str] | None = None
 
     @field_validator("title")
     @classmethod
@@ -83,6 +87,12 @@ class UpdateRequest(BaseModel):
         if not 1 <= len(value) <= 200:
             raise ValueError("Title must be 1 to 200 characters.")
         return value
+
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else storage_service.clean_tags(value)
 
 
 class PreviewRequest(BaseModel):
@@ -143,12 +153,37 @@ def list_my_documents(
     limit: int = 20,
     cursor: str | None = None,
     q: str | None = Query(default=None, max_length=200),
+    favorite: bool = False,
+    tag: list[str] = Query(default=[]),
+    type: str | None = Query(default=None, max_length=100),  # noqa: A002  (the query parameter is called "type")
+    sort: str = Query(default="newest", pattern="^(newest|oldest|edited|title)$"),
 ) -> dict:
     try:
-        items, next_cursor = storage_service.list_documents(str(user.id), limit, cursor, q)
-    except ValueError as exc:  # bad cursor
+        items, next_cursor = storage_service.list_documents(
+            str(user.id), limit, cursor, q, favorite=favorite, tags=tag[:storage_service.MAX_TAGS],
+            document_type=type, sort=sort,
+        )
+    except ValueError as exc:  # bad cursor or bad tag
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"items": items, "next_cursor": next_cursor}
+
+
+@router.get("/tags")
+def list_my_tags(user: CurrentUser) -> list[dict]:
+    """The tags in use, for the filter bar. Declared before /{document_id} so "tags" is not read as an id."""
+    return storage_service.list_tags(str(user.id))
+
+
+@router.post("/{document_id}/duplicate", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
+def duplicate_my_document(document_id: uuid.UUID, user: CurrentUser) -> dict:
+    try:
+        return storage_service.duplicate_document(str(user.id), str(document_id))
+    except DocumentNotFound as exc:
+        raise _not_found() from exc
+    except StorageQuotaExceeded as exc:
+        raise HTTPException(status_code=402, detail=str(exc)) from exc
+    except StorageError as exc:
+        raise _storage_unavailable() from exc
 
 
 @router.get("/{document_id}", response_model=DocumentWithContent)
@@ -336,6 +371,10 @@ def update_my_document(document_id: uuid.UUID, body: UpdateRequest, user: Curren
     if "pdf_template" in body.model_fields_set:
         pdf_common.check_template(body.pdf_template)
         fields["pdf_template"] = body.pdf_template
+    if body.favorite is not None:
+        fields["favorite"] = body.favorite
+    if body.tags is not None:
+        fields["tags"] = body.tags
     if not fields:
         raise HTTPException(status_code=422, detail="Nothing to change.")
     try:

@@ -40,7 +40,7 @@ def test_save_stores_the_file_in_the_owners_folder_and_hides_the_path(db):
     assert row["storage_path"] in db.storage.buckets[BUCKET]
     assert db.storage.buckets[BUCKET][row["storage_path"]] == b"# Hello"
     assert set(doc) == {"id", "title", "document_type", "topic", "style", "file_size", "created_at",
-                    "version", "updated_at", "pdf_template"}
+                    "version", "updated_at", "pdf_template", "favorite", "tags"}
 
 
 def test_a_failed_insert_does_not_leave_an_orphan_file(db):

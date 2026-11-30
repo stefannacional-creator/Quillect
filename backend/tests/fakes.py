@@ -96,6 +96,11 @@ class FakeTable:
         self._filters.append(lambda r: r.get(column) in values)
         return self
 
+    def contains(self, column: str, values: list) -> "FakeTable":
+        """PostgREST `cs` on an array column: the row's array holds every given value."""
+        self._filters.append(lambda r: all(v in (r.get(column) or []) for v in values))
+        return self
+
     def ilike(self, column: str, pattern: str) -> "FakeTable":
         regex = _like_to_regex(pattern)
         self._filters.append(lambda r: bool(regex.fullmatch(str(r.get(column, "")))))
