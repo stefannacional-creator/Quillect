@@ -307,10 +307,7 @@ export default function DocumentForm({ onGenerate, generating, token, completedC
             />
           </div>
           {shape && (
-            <div>
-              <p className="label">Key points to include <span className="font-normal text-ink-3">optional</span></p>
-              <DetailsFields fields={shape.fields} value={details} onChange={setDetails} disabled={generating} />
-            </div>
+            <DetailsFields fields={shape.fields} value={details} onChange={setDetails} disabled={generating} />
           )}
         </>
       )}

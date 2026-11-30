@@ -28,6 +28,8 @@ export interface GenerateRequest {
 
 export interface AgentEvent {
   type: string;
+  /** job */
+  id?: string;
   /** tool_call */
   name?: string;
   args?: unknown;
@@ -87,7 +89,41 @@ export async function generateDocument(
 
   // 401 (signed out) and 402 (quota) arrive here, before any event is streamed.
   if (!response.ok) throw await toApiError(response);
+  await readEvents(response, onEvent, signal);
+}
 
+/**
+ * How long a stream may be silent before it counts as dropped. The server sends a keep-alive
+ * every 10 seconds, so a longer silence means the connection is gone even if the browser has not
+ * noticed (a proxy can hold a dead connection open). Tests may shorten it with window.__stallMs.
+ */
+function stallLimitMs(): number {
+  return (globalThis as { __stallMs?: number }).__stallMs ?? 30_000;
+}
+
+async function readWithStallLimit(
+  reader: ReadableStreamDefaultReader<Uint8Array>
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stalled: Promise<never> = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => {
+      void reader.cancel();
+      reject(new Error("The connection was lost."));
+    }, stallLimitMs());
+  });
+  try {
+    return await Promise.race([reader.read(), stalled]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Read server-sent events from a response until the stream ends or the caller aborts. */
+async function readEvents(
+  response: Response,
+  onEvent: (event: AgentEvent) => void,
+  signal?: AbortSignal
+): Promise<void> {
   if (!response.body) {
     throw new Error("Response body is null — streaming not supported.");
   }
@@ -100,7 +136,7 @@ export async function generateDocument(
     let done: boolean = Boolean(false);
     let value: Uint8Array | undefined = undefined;
     try {
-      ({ done, value } = await reader.read());
+      ({ done, value } = await readWithStallLimit(reader));
     } catch (err: unknown) {
       if (signal?.aborted) return;
       throw err;
@@ -125,6 +161,51 @@ export async function generateDocument(
       }
     }
   }
+}
+
+// ── generation jobs (QUI-035) ───────────────────────────────────────────────
+
+export interface JobView {
+  id: string;
+  status: "running" | "complete" | "failed" | "canceled" | "interrupted";
+  outline: { id: string; heading: string }[];
+  written: { id: string; heading: string }[];
+  document_id: string | null;
+  title: string | null;
+  error: string | null;
+  created_at: string;
+}
+
+export const getJob = (token: string, id: string): Promise<JobView> =>
+  apiFetch<JobView>(`/api/generate/jobs/${id}`, { token });
+
+export const getActiveJob = (token: string): Promise<JobView | null> =>
+  apiFetch<JobView | null>("/api/generate/jobs/active", { token });
+
+/** Stop a run. What was written is kept as a partial document. */
+export const cancelJob = (token: string, id: string): Promise<JobView> =>
+  apiFetch<JobView>(`/api/generate/jobs/${id}/cancel`, { token, method: "POST" });
+
+/** Continue an interrupted run, streaming the events of the sections still to write. */
+export async function resumeJob(
+  token: string,
+  id: string,
+  onEvent: (event: AgentEvent) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/generate/jobs/${id}/resume`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+    });
+  } catch (err: unknown) {
+    if (signal?.aborted) return;
+    throw err;
+  }
+  if (!response.ok) throw await toApiError(response);
+  await readEvents(response, onEvent, signal);
 }
 
 /**

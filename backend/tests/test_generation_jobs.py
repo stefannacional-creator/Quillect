@@ -295,3 +295,22 @@ def test_cancelling_a_job_whose_process_is_gone_just_closes_it(db, client):
     job = seed_interrupted(db)
     body = client.post(f"/api/generate/jobs/{job['id']}/cancel").json()
     assert body["status"] == "canceled"
+
+
+def test_a_quiet_run_sends_keep_alive_comments(db, monkeypatch):
+    monkeypatch.setattr(generate, "KEEPALIVE_SECONDS", 0.02)
+
+    async def scenario():
+        run = generate._Run("j", A)
+        chunks = []
+        stream = generate._stream_run(run)
+        chunks.append(await stream.__anext__())          # the job event
+        chunks.append(await stream.__anext__())          # silence: a comment line
+        run.queue.put_nowait({"type": "complete", "document": "x"})
+        chunks.append(await stream.__anext__())
+        run.queue.put_nowait(generate._DONE)
+        chunks.append(await stream.__anext__())
+        return chunks
+
+    chunks = asyncio.run(scenario())
+    assert chunks[1] == ": keep-alive\n\n" and '"complete"' in chunks[2] and chunks[3] == "data: [DONE]\n\n"

@@ -1,5 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // The proxied /api/generate/stream is a server-sent event stream. Next's gzip would hold small
+  // events back until the buffer fills, so progress would arrive late. The host compresses pages.
+  compress: false,
   output: "standalone",
   // Transpile ESM-only packages so Next.js can bundle them
   transpilePackages: ["react-markdown", "remark-gfm"],

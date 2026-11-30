@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Square } from "lucide-react";
 
 import { useApp } from "@/components/AppContext";
@@ -10,9 +10,9 @@ import DocumentPreview from "@/components/DocumentPreview";
 import AgentLog from "@/components/AgentLog";
 import UsageBadge from "@/components/features/UsageBadge";
 import Banner from "@/components/ui/Banner";
-import { generateDocument, type AgentEvent } from "@/utils/api";
+import { cancelJob, generateDocument, getActiveJob, getJob, resumeJob, type AgentEvent, type JobView } from "@/utils/api";
 import { ApiError } from "@/utils/apiClient";
-import { saveDocument } from "@/utils/documents";
+import { getDocument, saveDocument } from "@/utils/documents";
 
 export default function GeneratePage(): JSX.Element {
   const { token, refreshUsage } = useApp();
@@ -31,11 +31,107 @@ export default function GeneratePage(): JSX.Element {
   const [saving, setSaving] = useState<boolean>(Boolean(false));
   const controllerRef = useRef<AbortController | null>(null);
   const lastRequest = useRef<FormData | null>(null);
+  const jobIdRef = useRef<string | null>(null);
+  const finishedRef = useRef<boolean>(false); // a `complete` or `error` event arrived
+  const [notice, setNotice] = useState<string | null>(null);
+  const [interrupted, setInterrupted] = useState<JobView | null>(null);
 
-  const handleGenerate = async (formData: FormData): Promise<void> => {
+  /** Handle one event of a run, whether it came from a new run or a resumed one. */
+  const onEvent = (event: AgentEvent): void => {
+    if (event.type === "job") {
+      jobIdRef.current = String(event.id ?? "");
+    } else if (event.type === "complete") {
+      finishedRef.current = true;
+      setDocument(String(event.document ?? ""));
+      setCompletedCount((n) => n + 1);
+      setGenerating(Boolean(false));
+    } else if (event.type === "usage") {
+      setUsageEvent(event);
+      void refreshUsage();
+    } else if (event.type === "saved") {
+      setSaved({ id: String(event.document_id ?? ""), title: String(event.title ?? "") });
+    } else if (event.type === "save_failed") {
+      setSaveFailure({
+        reason: String(event.reason ?? "error"),
+        message: String(event.message ?? "The document could not be saved."),
+      });
+    } else if (event.type === "error") {
+      finishedRef.current = true;
+      setError(String(event.message ?? "An unknown error occurred."));
+      setGenerating(Boolean(false));
+    } else {
+      setEvents((prev: AgentEvent[]) => [...prev, event]);
+    }
+  };
+
+  const failWith = (err: unknown): void => {
+    if (err instanceof ApiError && err.status === 402) {
+      setOutOfTokens(Boolean(true)); // the monthly quota is used up: offer the upgrade
+    } else {
+      setError(String(err instanceof Error ? err.message : "Failed to connect to the agent."));
+    }
+    setGenerating(Boolean(false));
+  };
+
+  /**
+   * The connection dropped but the server keeps writing. Watch the job until it ends, then show
+   * the document, or offer to resume if the run itself was interrupted.
+   */
+  const recover = async (jobId: string, signal: AbortSignal): Promise<void> => {
+    setGenerating(Boolean(true));
+    setNotice("The connection was lost. Your document is still being written.");
+    while (!signal.aborted) {
+      let job: JobView;
+      try {
+        job = await getJob(token, jobId);
+      } catch {
+        await new Promise((r) => setTimeout(r, 3000));
+        continue;
+      }
+      if (job.status === "running") {
+        await new Promise((r) => setTimeout(r, 3000));
+        continue;
+      }
+      setNotice(null);
+      void refreshUsage();
+      if (job.status === "complete" && job.document_id) {
+        const doc = await getDocument(token, job.document_id);
+        setDocument(doc.content);
+        setDocumentTitle(doc.title);
+        setSaved({ id: doc.id, title: doc.title });
+        setCompletedCount((n) => n + 1);
+      } else if (job.status === "interrupted") {
+        setInterrupted(job);
+      } else if (job.status === "failed") {
+        setError(job.error ?? "Generation failed.");
+        if (job.document_id) setSaved({ id: job.document_id, title: `${job.title ?? "Document"} (partial)` });
+      }
+      setGenerating(Boolean(false));
+      return;
+    }
+  };
+
+  const run = async (start: (signal: AbortSignal) => Promise<void>): Promise<void> => {
     const controller: AbortController = new AbortController();
     controllerRef.current = controller;
+    finishedRef.current = false;
+    setNotice(null);
+    setInterrupted(null);
+    try {
+      await start(controller.signal);
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      if (!jobIdRef.current || err instanceof ApiError) return failWith(err);
+    }
+    // The stream ended without a result and the user did not stop it: the run may still be going.
+    if (!controller.signal.aborted && !finishedRef.current && jobIdRef.current) {
+      await recover(jobIdRef.current, controller.signal);
+    } else if (!finishedRef.current) {
+      setGenerating(Boolean(false));
+    }
+  };
 
+  const handleGenerate = async (formData: FormData): Promise<void> => {
     setError(null);
     setOutOfTokens(Boolean(false));
     setGenerating(Boolean(true));
@@ -47,41 +143,55 @@ export default function GeneratePage(): JSX.Element {
     setSaved(null);
     setSaveFailure(null);
     lastRequest.current = formData;
+    jobIdRef.current = null;
+    await run((signal) => generateDocument(formData, onEvent, token, signal));
+  };
 
+  /** Continue an interrupted run: only the sections still missing are written. */
+  const handleResume = async (job: JobView): Promise<void> => {
+    setError(null);
+    setGenerating(Boolean(true));
+    setDocument(String(""));
+    setDocumentTitle(String(job.title ?? "document"));
+    setEvents([]);
+    setSaved(null);
+    jobIdRef.current = job.id;
+    await run((signal) => resumeJob(token, job.id, onEvent, signal));
+  };
+
+  /** Throw an interrupted run away. What it wrote is kept as a partial document. */
+  const handleDiscard = async (job: JobView): Promise<void> => {
     try {
-      await generateDocument(formData, (event: AgentEvent) => {
-        if (event.type === "complete") {
-          setDocument(String(event.document ?? ""));
-          setCompletedCount((n) => n + 1);
-          setGenerating(Boolean(false));
-        } else if (event.type === "usage") {
-          setUsageEvent(event);
-          void refreshUsage();
-        } else if (event.type === "saved") {
-          setSaved({ id: String(event.document_id ?? ""), title: String(event.title ?? "") });
-        } else if (event.type === "save_failed") {
-          setSaveFailure({
-            reason: String(event.reason ?? "error"),
-            message: String(event.message ?? "The document could not be saved."),
-          });
-        } else if (event.type === "error") {
-          setError(String(event.message ?? "An unknown error occurred."));
-          setGenerating(Boolean(false));
-        } else {
-          setEvents((prev: AgentEvent[]) => [...prev, event]);
-        }
-      }, token, controller.signal);
+      const closed = await cancelJob(token, job.id);
+      setInterrupted(null);
+      if (closed.document_id) setSaved({ id: closed.document_id, title: `${closed.title ?? "Document"} (partial)` });
+      void refreshUsage();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 402) {
-        setOutOfTokens(Boolean(true)); // the monthly quota is used up: offer the upgrade
-      } else {
-        setError(
-          String(err instanceof Error ? err.message : "Failed to connect to the agent.")
-        );
-      }
-      setGenerating(Boolean(false));
+      setError(err instanceof Error ? err.message : "Could not discard the run.");
     }
   };
+
+  // Opening the page while a run is going or was interrupted shows it, instead of an empty form.
+  useEffect(() => {
+    if (!token) return;
+    const controller: AbortController = new AbortController();
+    getActiveJob(token)
+      .then((job) => {
+        if (!job || controller.signal.aborted) return;
+        if (job.status === "interrupted") setInterrupted(job);
+        else if (job.status === "running" && !jobIdRef.current) {
+          jobIdRef.current = job.id;
+          setDocumentTitle(job.title ?? "document");
+          void recover(job.id, controller.signal);
+        }
+      })
+      .catch(() => {
+        // The banner is a convenience; the form works without it.
+      });
+    return () => controller.abort();
+    // only when the page opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
 
   /** Retry saving a finished document the server could not save on its own. */
   const handleSaveNow = async (): Promise<void> => {
@@ -109,9 +219,25 @@ export default function GeneratePage(): JSX.Element {
   };
 
   /** Abort the in-flight generation stream and return the UI to idle state. */
-  const handleStop = (): void => {
+  const handleStop = async (): Promise<void> => {
     controllerRef.current?.abort();
     setGenerating(Boolean(false));
+    setNotice(null);
+    const jobId: string | null = jobIdRef.current;
+    if (!jobId) return;
+    try {
+      // The run lives on the server, so stopping it takes a request of its own.
+      const closed: JobView = await cancelJob(token, jobId);
+      void refreshUsage();
+      if (closed.document_id) {
+        setSaved({ id: closed.document_id, title: `${closed.title ?? "Document"} (partial)` });
+        setNotice("Stopped. The sections already written were saved as a partial document.");
+      } else {
+        setNotice("Stopped.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? `Could not stop the run. ${err.message}` : "Could not stop the run.");
+    }
   };
 
   return (
@@ -131,7 +257,7 @@ export default function GeneratePage(): JSX.Element {
         {generating && (
           <button
             type="button"
-            onClick={handleStop}
+            onClick={() => void handleStop()}
             className="btn-quiet w-full py-2 hover:border-danger/50 hover:text-danger"
           >
             <Square className="h-3 w-3 fill-current" strokeWidth={1.5} />
@@ -164,6 +290,30 @@ export default function GeneratePage(): JSX.Element {
         aria-label="Document preview"
         className="flex min-h-[28rem] min-w-0 flex-1 flex-col gap-4 lg:min-h-0"
       >
+        {notice && (
+          <Banner>{notice}</Banner>
+        )}
+
+        {interrupted && !generating && (
+          <Banner
+            tone="warn"
+            title="A document was interrupted."
+            action={
+              <span className="flex flex-wrap gap-2">
+                <button type="button" className="btn-primary px-4 py-2" onClick={() => void handleResume(interrupted)}>
+                  Resume
+                </button>
+                <button type="button" className="btn-quiet" onClick={() => void handleDiscard(interrupted)}>
+                  Discard
+                </button>
+              </span>
+            }
+          >
+            “{interrupted.title ?? "Untitled"}” stopped after {interrupted.written.length} of {interrupted.outline.length || "?"} sections.
+            Resume writes only the ones still missing.
+          </Banner>
+        )}
+
         {outOfTokens && !generating && (
           <Banner
             tone="warn"

@@ -121,6 +121,7 @@ def brief_schemas() -> dict:
 
 _DONE = object()
 HEARTBEAT_SECONDS: float = 15.0
+KEEPALIVE_SECONDS: float = 10.0
 JOB_FIELDS: tuple[str, ...] = ("title", "document_type", "topic", "style", "additional_instructions", "reference_content")
 
 
@@ -287,7 +288,13 @@ async def _stream_run(run: _Run):
     """Forward a run's events to the client. If the client leaves, the run carries on without it."""
     yield _sse({"type": "job", "id": run.job_id})
     while True:
-        item = await run.queue.get()
+        try:
+            item = await asyncio.wait_for(run.queue.get(), timeout=KEEPALIVE_SECONDS)
+        except asyncio.TimeoutError:
+            # A long model call sends nothing. A comment line tells the browser, and any proxy in
+            # between, that the stream is alive; the client treats long silence as a dropped connection.
+            yield ": keep-alive\n\n"
+            continue
         if item is _DONE:
             break
         yield _sse(item)
