@@ -370,7 +370,7 @@ def get_job(job_id: uuid.UUID, user: CurrentUser) -> dict:
 async def cancel_job(job_id: uuid.UUID, user: CurrentUser) -> dict:
     """Stop a run. Sections already written are kept as a partial document and the tokens are counted."""
     user_id = str(user.id)
-    job = _owned_job(user_id, str(job_id))
+    _owned_job(user_id, str(job_id))
     run = _RUNS.get(str(job_id))
     if run is not None and run.task is not None:
         run.task.cancel()
