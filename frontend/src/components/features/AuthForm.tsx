@@ -9,7 +9,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2, Lock } from "lucide-react";
 import { supabase, supabaseConfigured } from "@/utils/supabase";
 import type { AuthMode } from "@/types/auth.types";
 import Wordmark from "@/components/Wordmark";
@@ -99,6 +99,7 @@ export default function AuthForm({ notice, initialMode = "sign_in" }: AuthFormPr
 
   // --- render ---
 
+  const [showPassword, setShowPassword] = useState<boolean>(false);
   const isSignIn: boolean = Boolean(mode === "sign_in");
   const buttonLabel: string = String(isSignIn ? "Sign in" : "Create account");
 
@@ -116,114 +117,136 @@ export default function AuthForm({ notice, initialMode = "sign_in" }: AuthFormPr
         </div>
       </header>
 
-      <main className="flex flex-1 items-start justify-center px-4 py-10 sm:px-6 sm:py-16">
-        <div className="card w-full max-w-md p-6 sm:p-8">
+      <main className="flex flex-1 flex-col items-center justify-center px-4 pb-24 pt-10 sm:px-6">
+        <div className="w-full max-w-md">
           {notice && (
-            <div className="mb-8">
+            <div className="mb-6">
               <Banner>{notice}</Banner>
             </div>
           )}
 
-          <h2 className="font-serif text-3xl font-medium tracking-tight text-ink">
-            {isSignIn ? "Sign in" : "Create an account"}
-          </h2>
-          <p className="mb-8 mt-2 text-sm text-ink-2">
+          <h1 className="font-serif text-4xl font-medium tracking-tight text-ink">
+            {isSignIn ? "Welcome back" : "Create your account"}
+          </h1>
+          <p className="mb-6 mt-2 text-base leading-7 text-ink-2">
             {isSignIn
-              ? "Sign in to generate and save documents."
-              : "Sign up to start writing with Quillect."}
+              ? "Sign in to generate, edit and save your documents."
+              : "Free to start. Your documents are saved to your account."}
           </p>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Email */}
-            <div>
-              <label htmlFor="email" className="label">
-                Email
-              </label>
-              <input
-                id="email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(String(e.target.value))}
-                className="field"
-                placeholder="you@example.com"
-              />
-            </div>
+          <div className="card p-6 sm:p-8">
+            <form onSubmit={handleSubmit} className="space-y-5">
+              {/* Email */}
+              <div>
+                <label htmlFor="email" className="label">
+                  Email
+                </label>
+                <input
+                  id="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(String(e.target.value))}
+                  className="field py-3"
+                  placeholder="you@example.com"
+                />
+              </div>
 
-            {/* Password */}
-            <div>
-              <label htmlFor="password" className="label">
-                Password
-              </label>
-              <input
-                id="password"
-                type="password"
-                required
-                autoComplete={isSignIn ? "current-password" : "new-password"}
-                value={password}
-                onChange={(e) => setPassword(String(e.target.value))}
-                className="field"
-              />
-            </div>
+              {/* Password */}
+              <div>
+                <label htmlFor="password" className="label">
+                  Password
+                </label>
+                <div className="relative">
+                  <input
+                    id="password"
+                    type={showPassword ? "text" : "password"}
+                    required
+                    autoComplete={isSignIn ? "current-password" : "new-password"}
+                    value={password}
+                    onChange={(e) => setPassword(String(e.target.value))}
+                    className="field py-3 pr-12"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-pressed={showPassword}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-control text-ink-3 transition-colors duration-200 hover:bg-ink/5 hover:text-ink"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="icon" strokeWidth={1.5} />
+                    ) : (
+                      <Eye className="icon" strokeWidth={1.5} />
+                    )}
+                  </button>
+                </div>
+              </div>
 
-            {/* Error */}
-            {error && (
-              <p
-                role="alert"
-                className="rounded-control border border-danger/30 px-3 py-2 text-xs text-danger"
-              >
-                {error}
-              </p>
-            )}
-
-            {/* Success message */}
-            {message && (
-              <p
-                role="status"
-                className="rounded-control border border-ok/30 px-3 py-2 text-xs text-ok"
-              >
-                {message}
-              </p>
-            )}
-
-            {/* Submit */}
-            <button type="submit" disabled={loading} className="btn-primary w-full py-3">
-              {loading ? (
-                <>
-                  <Loader2 className="icon animate-spin" strokeWidth={1.5} />
-                  Please wait
-                </>
-              ) : (
-                buttonLabel
+              {/* Error */}
+              {error && (
+                <p
+                  role="alert"
+                  className="rounded-control border border-danger/30 px-3 py-2 text-sm text-danger"
+                >
+                  {error}
+                </p>
               )}
-            </button>
-          </form>
 
-          {!isSignIn && (
-            <p className="mt-4 text-xs leading-5 text-ink-3">
-              By creating an account you agree to the{" "}
-              <Link href="/terms" className="underline underline-offset-2 hover:text-ink">
-                Terms
-              </Link>{" "}
-              and the{" "}
-              <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">
-                Privacy Policy
-              </Link>
-              .
+              {/* Success message */}
+              {message && (
+                <p
+                  role="status"
+                  className="rounded-control border border-ok/30 px-3 py-2 text-sm text-ok"
+                >
+                  {message}
+                </p>
+              )}
+
+              {/* Submit */}
+              <button type="submit" disabled={loading} className="btn-primary w-full py-3.5 text-base">
+                {loading ? (
+                  <>
+                    <Loader2 className="icon animate-spin" strokeWidth={1.5} />
+                    Please wait
+                  </>
+                ) : (
+                  buttonLabel
+                )}
+              </button>
+            </form>
+
+            {!isSignIn && (
+              <p className="mt-4 text-xs leading-5 text-ink-3">
+                By creating an account you agree to the{" "}
+                <Link href="/terms" className="underline underline-offset-2 hover:text-ink">
+                  Terms
+                </Link>{" "}
+                and the{" "}
+                <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">
+                  Privacy Policy
+                </Link>
+                .
+              </p>
+            )}
+
+            {/* Toggle mode */}
+            <p className="mt-6 border-t border-line pt-5 text-sm text-ink-2">
+              {isSignIn ? "No account yet?" : "Already have an account?"}
+              <button
+                type="button"
+                onClick={toggleMode}
+                className="ml-2 font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors duration-150 hover:decoration-accent"
+              >
+                {isSignIn ? "Create one" : "Sign in"}
+              </button>
             </p>
-          )}
+          </div>
 
-          {/* Toggle mode */}
-          <p className="mt-6 text-sm text-ink-2">
-            {isSignIn ? "No account yet?" : "Already have an account?"}
-            <button
-              type="button"
-              onClick={toggleMode}
-              className="ml-2 font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors duration-150 hover:decoration-accent"
-            >
-              {isSignIn ? "Create one" : "Sign in"}
-            </button>
+          <p className="mt-5 flex items-center gap-2 text-xs leading-5 text-ink-3">
+            <Lock className="icon h-3.5 w-3.5" strokeWidth={1.5} />
+            Your documents are private to your account. Export or delete them any time from Settings.
           </p>
         </div>
       </main>
