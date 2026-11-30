@@ -40,7 +40,7 @@ export default function DocumentPage(): JSX.Element {
   const [retry, setRetry] = useState<number>(0);
 
   const [copied, setCopied] = useState<boolean>(false);
-  const [downloading, setDownloading] = useState<"md" | "pdf" | null>(null);
+  const [downloading, setDownloading] = useState<"md" | "pdf" | "docx" | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [editing, setEditing] = useState<boolean>(false);
@@ -126,7 +126,7 @@ export default function DocumentPage(): JSX.Element {
     }
   };
 
-  const download = async (format: "md" | "pdf"): Promise<void> => {
+  const download = async (format: "md" | "pdf" | "docx"): Promise<void> => {
     if (!doc) return;
     setDownloading(format);
     setActionError(null);
@@ -296,6 +296,15 @@ export default function DocumentPage(): JSX.Element {
               >
                 <Download className="icon" strokeWidth={1.5} />
                 {downloading === "md" ? "Preparing" : "Markdown"}
+              </button>
+              <button
+                type="button"
+                className="btn-quiet"
+                onClick={() => download("docx")}
+                disabled={downloading !== null}
+              >
+                <Download className="icon" strokeWidth={1.5} />
+                {downloading === "docx" ? "Building Word file" : "Word"}
               </button>
               <button type="button" className="btn-quiet" onClick={() => setPreviewOpen(true)}>
                 <Eye className="icon" strokeWidth={1.5} />

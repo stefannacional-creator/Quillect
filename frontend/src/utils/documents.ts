@@ -80,11 +80,11 @@ export function fileNameFor(title: string): string {
   return title.replace(/[^\w\s-]/g, "").trim() || "document";
 }
 
-/** Download a saved document as Markdown or PDF. */
+/** Download a saved document as Markdown, PDF or Word. */
 export async function downloadDocument(
   token: string,
   doc: { id: string; title: string },
-  format: "md" | "pdf"
+  format: "md" | "pdf" | "docx"
 ): Promise<void> {
   const blob: Blob = await apiFetchBlob(`/api/documents/${doc.id}/download?format=${format}`, { token });
   saveBlob(blob, `${fileNameFor(doc.title)}.${format}`);

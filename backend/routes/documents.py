@@ -24,6 +24,7 @@ from middleware.auth import CurrentUser
 from routes import pdf_common
 from services import ratelimit, rewrite_service, storage_service
 from services.billing_service import BillingService
+from services.docx_service import markdown_to_docx
 from services.pdf_service import markdown_to_pdf
 from services.markdown_sections import replace_body, section_body, split_sections
 from services.storage_service import (
@@ -42,6 +43,7 @@ billing: BillingService = BillingService()
 REWRITES_PER_MINUTE: int = 10
 PDF_PREVIEWS_PER_MINUTE: int = 10
 PDF_TIMEOUT_SECONDS: int = 20
+DOCX_TYPE: str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
 class DocumentOut(BaseModel):
@@ -163,7 +165,7 @@ def get_my_document(document_id: uuid.UUID, user: CurrentUser) -> dict:
 def download_my_document(
     document_id: uuid.UUID,
     user: CurrentUser,
-    file_format: str = Query(default="md", alias="format", pattern="^(md|pdf)$"),
+    file_format: str = Query(default="md", alias="format", pattern="^(md|pdf|docx)$"),
     template: str | None = Query(default=None, max_length=30),
 ) -> Response:
     try:
@@ -182,6 +184,9 @@ def download_my_document(
             template or document.get("pdf_template"),
         )
         media_type = "application/pdf"
+    elif file_format == "docx":
+        body = markdown_to_docx(document["content"], document.get("style"), document.get("document_type"))
+        media_type = DOCX_TYPE
     else:
         body, media_type = document["content"].encode("utf-8"), "text/markdown; charset=utf-8"
     return Response(

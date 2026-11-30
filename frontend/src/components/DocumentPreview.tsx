@@ -8,7 +8,7 @@ import LoadingState from "@/components/LoadingState";
 import Sheet from "@/components/Sheet";
 import PdfPreview from "@/components/PdfPreview";
 import { useApp } from "@/components/AppContext";
-import { downloadAsPdf } from "@/utils/api";
+import { downloadAsDocx, downloadAsPdf } from "@/utils/api";
 
 interface Props {
   document: string;
@@ -22,12 +22,22 @@ export default function DocumentPreview({ document, generating, title = "documen
   const [copied, setCopied] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [docxLoading, setDocxLoading] = useState(false);
   const { token } = useApp();
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(document);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleDownloadDocx = async () => {
+    setDocxLoading(true);
+    try {
+      await downloadAsDocx(token, document, title, { style, documentType });
+    } finally {
+      setDocxLoading(false);
+    }
   };
 
   const handleDownloadPdf = async () => {
@@ -82,6 +92,10 @@ export default function DocumentPreview({ document, generating, title = "documen
                   Copy
                 </>
               )}
+            </button>
+            <button onClick={handleDownloadDocx} disabled={docxLoading} className="btn-quiet">
+              <Download className="icon" strokeWidth={1.5} />
+              {docxLoading ? "Building Word file" : "Word"}
             </button>
             <button onClick={() => setPreviewOpen(true)} className="btn-quiet">
               <Eye className="icon" strokeWidth={1.5} />

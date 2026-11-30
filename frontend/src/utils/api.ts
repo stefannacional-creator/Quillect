@@ -176,6 +176,21 @@ export async function downloadAsPdf(
   saveBlob(blob, `${filename}.pdf`);
 }
 
+/** Convert a Markdown string to a Word file and download it. */
+export async function downloadAsDocx(
+  token: string,
+  markdown: string,
+  filename: string,
+  look?: { style?: string; documentType?: string }
+): Promise<void> {
+  const blob: Blob = await apiFetchBlob("/api/generate/docx", {
+    token,
+    method: "POST",
+    body: { markdown, filename, style: look?.style, document_type: look?.documentType },
+  });
+  saveBlob(blob, `${filename}.docx`);
+}
+
 export interface PdfTemplate {
   id: string;
   name: string;

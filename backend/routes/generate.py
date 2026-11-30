@@ -12,6 +12,8 @@ from middleware.auth import CurrentUser
 from services.agent_service import DocumentAgentService
 from services.billing_service import BillingService
 from routes import pdf_common
+from services import ratelimit
+from services.docx_service import markdown_to_docx
 from services.pdf_service import TEMPLATE_INFO, template_name
 from services.storage_service import StorageQuotaExceeded, save_document
 
@@ -209,6 +211,22 @@ def save_document_endpoint(
 def pdf_templates(style: str | None = None, document_type: str | None = None) -> dict:
     """The PDF templates, and which one a document of this style and type gets by default."""
     return {"templates": list(TEMPLATE_INFO), "default": template_name(style, document_type)}
+
+
+@router.post("/docx")
+async def download_docx(request: PdfRequest, user: CurrentUser):
+    """Convert generated Markdown to a Word file."""
+    if len(request.markdown.encode("utf-8")) > pdf_common.MAX_MARKDOWN_BYTES:
+        raise HTTPException(status_code=413, detail="A document can be at most 200 KB.")
+    if not ratelimit.allow("docx", str(user.id), pdf_common.PDFS_PER_MINUTE):
+        raise HTTPException(status_code=429, detail="Too many downloads. Wait a minute and try again.")
+    body = markdown_to_docx(request.markdown, request.style, request.document_type)
+    safe_name = "".join(c for c in request.filename if c.isalnum() or c in " -_") or "document"
+    return Response(
+        content=body,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}.docx"'},
+    )
 
 
 @router.post("/pdf")
