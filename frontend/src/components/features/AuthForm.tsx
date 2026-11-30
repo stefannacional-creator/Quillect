@@ -23,7 +23,7 @@ function SampleSheet(): JSX.Element {
   return (
     <div
       aria-hidden
-      className="mx-auto w-full max-w-[560px] rounded-t-card border border-b-0 border-white/70 bg-white/80 px-12 pt-12 font-serif shadow-[0_-20px_80px_-30px_rgba(60,40,20,0.35)] supports-[backdrop-filter]:bg-white/50 supports-[backdrop-filter]:backdrop-blur-xl"
+      className="mx-auto w-full max-w-[560px] rounded-t-card border border-b-0 border-line bg-white/90 px-12 pt-12 font-serif supports-[backdrop-filter]:bg-white/70 supports-[backdrop-filter]:backdrop-blur-md"
     >
       <p className="font-sans text-xs text-ink-3">Business report</p>
       <h2 className="mt-2 text-3xl font-medium leading-10 tracking-tight text-ink">
@@ -150,11 +150,9 @@ export default function AuthForm({ notice, initialMode = "sign_in" }: AuthFormPr
 
   return (
     <div className="relative isolate min-h-screen overflow-hidden bg-canvas">
-      {/* Soft colour behind the glass. Decorative only. */}
+      {/* One faint glow so the glass has something to catch. Decorative only. */}
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute -left-32 top-[-4rem] h-[30rem] w-[30rem] rounded-full bg-accent/25 blur-3xl" />
-        <div className="absolute right-[-8rem] top-[18%] h-[32rem] w-[32rem] rounded-full bg-amber-300/30 blur-3xl" />
-        <div className="absolute bottom-[-10rem] left-[28%] h-[28rem] w-[28rem] rounded-full bg-stone-400/25 blur-3xl" />
+        <div className="absolute -right-24 top-[12%] h-[26rem] w-[26rem] rounded-full bg-accent/10 blur-3xl" />
       </div>
 
       <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,540px)]">
@@ -187,7 +185,7 @@ export default function AuthForm({ notice, initialMode = "sign_in" }: AuthFormPr
               </div>
             )}
 
-            <div className="rounded-card border border-white/70 bg-white/80 p-6 shadow-[0_28px_80px_-28px_rgba(60,40,20,0.4)] supports-[backdrop-filter]:bg-white/55 supports-[backdrop-filter]:backdrop-blur-2xl sm:p-8">
+            <div className="rounded-card border border-line bg-white/90 p-6 shadow-sm supports-[backdrop-filter]:bg-white/70 supports-[backdrop-filter]:backdrop-blur-md sm:p-8">
               <h2 className="font-serif text-3xl font-medium tracking-tight text-ink">
                 {isSignIn ? "Welcome back" : "Create your account"}
               </h2>
@@ -210,7 +208,7 @@ export default function AuthForm({ notice, initialMode = "sign_in" }: AuthFormPr
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(String(e.target.value))}
-                    className="field bg-white/75 py-3"
+                    className="field py-3"
                     placeholder="you@example.com"
                   />
                 </div>
@@ -228,7 +226,7 @@ export default function AuthForm({ notice, initialMode = "sign_in" }: AuthFormPr
                       autoComplete={isSignIn ? "current-password" : "new-password"}
                       value={password}
                       onChange={(e) => setPassword(String(e.target.value))}
-                      className="field bg-white/75 py-3 pr-12"
+                      className="field py-3 pr-12"
                     />
                     <button
                       type="button"
