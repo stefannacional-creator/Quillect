@@ -5,23 +5,13 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Download, Copy, Check } from "lucide-react";
 import LoadingState from "@/components/LoadingState";
+import Sheet from "@/components/Sheet";
 import { downloadAsPdf } from "@/utils/api";
 
 interface Props {
   document: string;
   generating: boolean;
   title?: string;
-}
-
-/** A sheet of paper on the desk. Every state renders inside the same sheet. */
-function Sheet({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex-1 overflow-y-auto bg-sunken p-6">
-      <div className="mx-auto min-h-full max-w-[760px] rounded-control border border-line bg-paper px-6 py-8 sm:px-12 sm:py-12 lg:px-16 lg:py-16">
-        {children}
-      </div>
-    </div>
-  );
 }
 
 export default function DocumentPreview({ document, generating, title = "document" }: Props) {

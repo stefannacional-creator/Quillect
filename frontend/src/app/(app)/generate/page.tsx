@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { Square } from "lucide-react";
 
@@ -8,7 +9,10 @@ import DocumentForm, { type FormData } from "@/components/DocumentForm";
 import DocumentPreview from "@/components/DocumentPreview";
 import AgentLog from "@/components/AgentLog";
 import UsageBadge from "@/components/features/UsageBadge";
+import Banner from "@/components/ui/Banner";
 import { generateDocument, type AgentEvent } from "@/utils/api";
+import { ApiError } from "@/utils/apiClient";
+import { saveDocument } from "@/utils/documents";
 
 export default function GeneratePage(): JSX.Element {
   const { token, refreshUsage } = useApp();
@@ -19,7 +23,11 @@ export default function GeneratePage(): JSX.Element {
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [usageEvent, setUsageEvent] = useState<AgentEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ id: string; title: string } | null>(null);
+  const [saveFailure, setSaveFailure] = useState<{ reason: string; message: string } | null>(null);
+  const [saving, setSaving] = useState<boolean>(Boolean(false));
   const controllerRef = useRef<AbortController | null>(null);
+  const lastRequest = useRef<FormData | null>(null);
 
   const handleGenerate = async (formData: FormData): Promise<void> => {
     const controller: AbortController = new AbortController();
@@ -31,6 +39,9 @@ export default function GeneratePage(): JSX.Element {
     setDocumentTitle(String(formData.title || "document"));
     setEvents([]);
     setUsageEvent(null);
+    setSaved(null);
+    setSaveFailure(null);
+    lastRequest.current = formData;
 
     try {
       await generateDocument(formData, (event: AgentEvent) => {
@@ -40,6 +51,13 @@ export default function GeneratePage(): JSX.Element {
         } else if (event.type === "usage") {
           setUsageEvent(event);
           void refreshUsage();
+        } else if (event.type === "saved") {
+          setSaved({ id: String(event.document_id ?? ""), title: String(event.title ?? "") });
+        } else if (event.type === "save_failed") {
+          setSaveFailure({
+            reason: String(event.reason ?? "error"),
+            message: String(event.message ?? "The document could not be saved."),
+          });
         } else if (event.type === "error") {
           setError(String(event.message ?? "An unknown error occurred."));
           setGenerating(Boolean(false));
@@ -52,6 +70,31 @@ export default function GeneratePage(): JSX.Element {
         String(err instanceof Error ? err.message : "Failed to connect to the agent.")
       );
       setGenerating(Boolean(false));
+    }
+  };
+
+  /** Retry saving a finished document the server could not save on its own. */
+  const handleSaveNow = async (): Promise<void> => {
+    const request: FormData | null = lastRequest.current;
+    if (!request || !document) return;
+    setSaving(Boolean(true));
+    try {
+      const result = await saveDocument(token, {
+        title: request.title || "Untitled document",
+        document_type: request.document_type,
+        topic: request.topic,
+        style: request.style,
+        content: document,
+      });
+      setSaved({ id: result.id, title: result.title });
+      setSaveFailure(null);
+    } catch (err) {
+      setSaveFailure({
+        reason: err instanceof ApiError && err.status === 402 ? "storage_quota" : "error",
+        message: err instanceof Error ? err.message : "The document could not be saved.",
+      });
+    } finally {
+      setSaving(Boolean(false));
     }
   };
 
@@ -107,8 +150,50 @@ export default function GeneratePage(): JSX.Element {
       </aside>
 
       {/* Right panel — document preview */}
-      <section aria-label="Document preview" className="min-h-[28rem] min-w-0 flex-1 lg:min-h-0">
-        <DocumentPreview document={document} generating={generating} title={documentTitle} />
+      <section
+        aria-label="Document preview"
+        className="flex min-h-[28rem] min-w-0 flex-1 flex-col gap-4 lg:min-h-0"
+      >
+        {saved && !generating && (
+          <Banner
+            action={
+              <Link href={`/documents/${saved.id}`} className="btn-quiet">
+                View
+              </Link>
+            }
+          >
+            Saved to Documents.
+          </Banner>
+        )}
+
+        {saveFailure && !generating && (
+          <Banner
+            tone="warn"
+            title="Not saved."
+            action={
+              saveFailure.reason === "storage_quota" ? (
+                <div className="flex gap-2">
+                  <Link href="/documents" className="btn-quiet">
+                    Manage documents
+                  </Link>
+                  <Link href="/billing" className="btn-quiet">
+                    Upgrade
+                  </Link>
+                </div>
+              ) : (
+                <button type="button" className="btn-quiet" onClick={handleSaveNow} disabled={saving}>
+                  {saving ? "Saving" : "Save now"}
+                </button>
+              )
+            }
+          >
+            {saveFailure.message}
+          </Banner>
+        )}
+
+        <div className="min-h-0 flex-1">
+          <DocumentPreview document={document} generating={generating} title={documentTitle} />
+        </div>
       </section>
     </div>
   );

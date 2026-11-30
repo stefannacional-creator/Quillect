@@ -42,7 +42,12 @@ export interface AgentEvent {
   input_tokens?: number;
   output_tokens?: number;
   total_tokens?: number;
-  /** error */
+  /** saved */
+  document_id?: string;
+  title?: string;
+  /** save_failed: "error" or "storage_quota" */
+  reason?: string;
+  /** error, save_failed */
   message?: string;
 }
 
