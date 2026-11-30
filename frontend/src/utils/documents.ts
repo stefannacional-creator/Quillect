@@ -215,3 +215,31 @@ export function updateDocument(
 export function duplicateDocument(token: string, id: string): Promise<DocumentSummary> {
   return apiFetch<DocumentSummary>(`/api/documents/${id}/duplicate`, { token, method: "POST" });
 }
+
+// ── share links (QUI-038) ───────────────────────────────────────────────────
+
+export interface ShareInfo {
+  id: string;
+  created_at: string;
+  expires_at: string | null;
+  last_viewed_at: string | null;
+  views: number;
+}
+
+export interface CreatedShare {
+  id: string;
+  created_at: string;
+  expires_at: string | null;
+  /** The address starts with /s/. Shown once: only a hash of it is kept on the server. */
+  path: string;
+  url: string;
+}
+
+export const listShares = (token: string, id: string): Promise<ShareInfo[]> =>
+  apiFetch<ShareInfo[]>(`/api/documents/${id}/shares`, { token });
+
+export const createShare = (token: string, id: string, expiresInDays: 7 | 30 | null): Promise<CreatedShare> =>
+  apiFetch<CreatedShare>(`/api/documents/${id}/shares`, { token, method: "POST", body: { expires_in_days: expiresInDays } });
+
+export const revokeShare = (token: string, id: string, shareId: string): Promise<void> =>
+  apiFetch<void>(`/api/documents/${id}/shares/${shareId}`, { token, method: "DELETE" });

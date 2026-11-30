@@ -5,12 +5,13 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowLeft, Check, Copy, CopyPlus, Download, Eye, History, Pencil, SquarePen, Star, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, CopyPlus, Download, Eye, History, Pencil, Share2, SquarePen, Star, Trash2 } from "lucide-react";
 
 import { useApp } from "@/components/AppContext";
 import DocumentEditor from "@/components/editor/DocumentEditor";
 import VersionPanel from "@/components/editor/VersionPanel";
 import PdfPreview from "@/components/PdfPreview";
+import SharePanel from "@/components/documents/SharePanel";
 import TagEditor from "@/components/documents/TagEditor";
 import Sheet from "@/components/Sheet";
 import Banner from "@/components/ui/Banner";
@@ -54,6 +55,7 @@ export default function DocumentPage(): JSX.Element {
   const [editingText, setEditingText] = useState<boolean>(false);
   const [historyOpen, setHistoryOpen] = useState<boolean>(false);
   const [previewOpen, setPreviewOpen] = useState<boolean>(false);
+  const [shareOpen, setShareOpen] = useState<boolean>(false);
 
   const [confirmDelete, setConfirmDelete] = useState<boolean>(false);
   const [deleting, setDeleting] = useState<boolean>(false);
@@ -313,6 +315,10 @@ export default function DocumentPage(): JSX.Element {
                 <Star className={`icon ${doc.favorite ? "fill-current text-warn" : ""}`} strokeWidth={1.5} />
                 {doc.favorite ? "Favourite" : "Favourite?"}
               </button>
+              <button type="button" className="btn-quiet" onClick={() => setShareOpen(true)}>
+                <Share2 className="icon" strokeWidth={1.5} />
+                Share
+              </button>
               <button type="button" className="btn-quiet" onClick={() => void duplicate()}>
                 <CopyPlus className="icon" strokeWidth={1.5} />
                 Duplicate
@@ -408,6 +414,8 @@ export default function DocumentPage(): JSX.Element {
           </Sheet>
         )}
       </div>
+
+      <SharePanel open={shareOpen} onClose={() => setShareOpen(false)} token={token} documentId={doc.id} />
 
       <PdfPreview
         open={previewOpen}
