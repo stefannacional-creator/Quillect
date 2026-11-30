@@ -1,40 +1,50 @@
-"use client";
+import type { Metadata } from "next";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import ClosingCta from "@/components/landing/ClosingCta";
+import Facts from "@/components/landing/Facts";
+import Faq from "@/components/landing/Faq";
+import Features from "@/components/landing/Features";
+import Hero from "@/components/landing/Hero";
+import HowItWorks from "@/components/landing/HowItWorks";
+import Plans from "@/components/landing/Plans";
+import { SessionProvider } from "@/components/landing/SessionProvider";
+import SiteFooter from "@/components/landing/SiteFooter";
+import SiteHeader from "@/components/landing/SiteHeader";
 
-import AuthForm from "@/components/features/AuthForm";
-import LoadingState from "@/components/LoadingState";
-import { useAuth } from "@/hooks/useAuth";
+const TITLE = "Quillect: write the brief, get the finished document";
+const DESCRIPTION =
+  "Quillect plans the outline, writes every section and hands you a PDF you can send. Reports, proposals, white papers and more, from a short brief.";
 
-/** The front door: the sign-in form, or straight on to the dashboard if already signed in. */
-export default function Home(): JSX.Element {
-  const { user, session, loading } = useAuth();
-  const router = useRouter();
-  const signedIn: boolean = Boolean(user && session);
-  const [notice, setNotice] = useState<string | undefined>(undefined);
+export const metadata: Metadata = {
+  title: { absolute: TITLE },
+  description: DESCRIPTION,
+  openGraph: { title: TITLE, description: DESCRIPTION, type: "website", siteName: "Quillect" },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
+};
 
-  // The settings page sends people here after signing them out, with the reason in the URL.
-  useEffect(() => {
-    const params: URLSearchParams = new URLSearchParams(window.location.search);
-    if (params.get("deleted") === "1") {
-      setNotice("Your account and its data were deleted.");
-    } else if (params.get("reauth") === "1") {
-      setNotice("For your security, sign in again, then retry deleting your account from Settings.");
-    }
-  }, []);
-
-  useEffect(() => {
-    if (signedIn) router.replace("/dashboard");
-  }, [signedIn, router]);
-
-  if (loading || signedIn) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas">
-        <LoadingState />
+/** The front door: a public page that explains the product before anyone signs in. */
+export default function LandingPage() {
+  return (
+    <SessionProvider>
+      <div className="min-h-screen bg-canvas text-ink">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-control focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:text-paper"
+        >
+          Skip to content
+        </a>
+        <SiteHeader />
+        <main id="main" tabIndex={-1} className="focus:outline-none">
+          <Hero />
+          <Facts />
+          <HowItWorks />
+          <Features />
+          <Plans />
+          <Faq />
+          <ClosingCta />
+        </main>
+        <SiteFooter />
       </div>
-    );
-  }
-
-  return <AuthForm notice={notice} />;
+    </SessionProvider>
+  );
 }

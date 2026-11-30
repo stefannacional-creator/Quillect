@@ -33,16 +33,16 @@ export default function DangerSection({ token, email }: { token: string; email: 
     } catch (err) {
       setBusy(false);
       if (err instanceof ApiError && err.detail === "reauth_required") {
-        // Signing out sends them to the sign-in form; the notice there says why.
+        // Signing out sends them to the sign-in page; the notice there says why.
         await supabase.auth.signOut();
-        router.replace("/?reauth=1");
+        router.replace("/login?reauth=1");
         return;
       }
       setError(err instanceof Error ? err.message : "Could not delete the account.");
       return;
     }
     await supabase.auth.signOut();
-    router.replace("/?deleted=1");
+    router.replace("/login?deleted=1");
   };
 
   return (

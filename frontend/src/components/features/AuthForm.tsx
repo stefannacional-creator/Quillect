@@ -7,6 +7,7 @@
  * Toggles between modes and surfaces inline error messages.
  */
 
+import Link from "next/link";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { supabase, supabaseConfigured } from "@/utils/supabase";
@@ -64,9 +65,15 @@ function SampleSheet(): JSX.Element {
 // ---------------------------------------------------------------------------
 
 /** Full-page auth gate rendered when no active session exists. */
-/** `notice` is a one-line message shown above the form, e.g. after deleting an account. */
-export default function AuthForm({ notice }: { notice?: string }): JSX.Element {
-  const [mode, setMode] = useState<AuthMode>(String("sign_in") as AuthMode);
+interface AuthFormProps {
+  /** A one-line message shown above the form, e.g. after deleting an account. */
+  notice?: string;
+  /** Which form to start on. Defaults to signing in. */
+  initialMode?: AuthMode;
+}
+
+export default function AuthForm({ notice, initialMode = "sign_in" }: AuthFormProps): JSX.Element {
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState<string>(String(""));
   const [password, setPassword] = useState<string>(String(""));
   const [error, setError] = useState<string | null>(null);
@@ -145,7 +152,9 @@ export default function AuthForm({ notice }: { notice?: string }): JSX.Element {
       {/* Left: what the product does, and a sample of its output */}
       <section className="hidden flex-col justify-between overflow-hidden px-12 pt-12 lg:flex">
         <div>
-          <Wordmark />
+          <Link href="/" aria-label="Quillect home" className="inline-block rounded-control">
+            <Wordmark />
+          </Link>
           <h1 className="mt-16 max-w-xl font-serif text-5xl font-medium leading-[56px] tracking-tight text-ink">
             Write the brief. Get the finished document.
           </h1>
@@ -160,7 +169,9 @@ export default function AuthForm({ notice }: { notice?: string }): JSX.Element {
       {/* Right: the form */}
       <main className="flex items-center justify-center border-line bg-paper px-6 py-12 lg:border-l">
         <div className="w-full max-w-sm">
-          <Wordmark className="mb-12 lg:hidden" />
+          <Link href="/" aria-label="Quillect home" className="mb-12 inline-block rounded-control lg:hidden">
+            <Wordmark />
+          </Link>
 
           {notice && (
             <div className="mb-8">

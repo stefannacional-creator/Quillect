@@ -17,7 +17,16 @@ const serif = Newsreader({
   adjustFontFallback: false,
 });
 
+// Link previews (Open Graph, Twitter) need an absolute address. Set NEXT_PUBLIC_SITE_URL to your own
+// domain; otherwise Vercel's production address is used, and localhost when running locally.
+const siteUrl: string =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : "http://localhost:3000");
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: "Quillect",
   description: "Write the brief, get a finished document.",
 };
