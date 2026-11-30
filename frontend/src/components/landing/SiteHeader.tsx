@@ -8,6 +8,7 @@ const LINKS = [
   { href: "#features", label: "Features" },
   { href: "#plans", label: "Plans" },
   { href: "#faq", label: "FAQ" },
+  { href: "#contact", label: "Contact" },
 ] as const;
 
 export default function SiteHeader() {
@@ -23,7 +24,7 @@ export default function SiteHeader() {
             <a
               key={link.href}
               href={link.href}
-              className="text-sm text-ink-2 transition-colors duration-150 hover:text-ink"
+              className="relative py-1 text-sm text-ink-2 transition-colors duration-200 hover:text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-px after:origin-left after:scale-x-0 after:bg-ink after:transition-transform after:duration-300 after:ease-out hover:after:scale-x-100"
             >
               {link.label}
             </a>

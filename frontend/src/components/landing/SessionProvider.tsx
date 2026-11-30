@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from "react";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 
 import { useAuth } from "@/hooks/useAuth";
 
@@ -28,11 +29,22 @@ interface CtaProps {
 }
 
 /** The main call to action: creates an account, or opens the app for someone already in. */
-export function Cta({ children = "Start free", className = "btn-primary px-6 py-3 text-base" }: CtaProps) {
+export function Cta({
+  children = "Start free",
+  className = "btn-primary px-6 py-3 text-base",
+}: CtaProps) {
   const signedIn: boolean = useSignedIn();
   return (
-    <Link href={signedIn ? "/dashboard" : "/login?mode=signup"} className={className}>
+    <Link
+      href={signedIn ? "/dashboard" : "/login?mode=signup"}
+      className={`group transition-[background-color,transform] duration-200 active:scale-[0.98] ${className}`}
+    >
       {signedIn ? "Open dashboard" : children}
+      <ArrowRight
+        aria-hidden
+        className="icon transition-transform duration-200 ease-out group-hover:translate-x-1"
+        strokeWidth={1.75}
+      />
     </Link>
   );
 }

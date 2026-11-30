@@ -139,15 +139,72 @@
 .doc th, .doc td { padding: 8px 12px; text-align: left; border-bottom: 1px solid theme("colors.line"); }
 .doc th { font-weight: 500; color: theme("colors.ink-2"); border-bottom-color: theme("colors.line-strong"); }
 
-/* ── landing page: things settle into place once, on load ────────────────── */
+/* ── landing page motion ─────────────────────────────────────────────────────
+   One easing for everything, and only opacity, position and the pen stroke ever animate, so it
+   stays smooth. Each effect starts hidden only through its own animation, so if animations are
+   off (reduced motion) or CSS is not applied, the content is simply there. */
 @keyframes reveal {
   from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: none; }
+}
+@keyframes reveal-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes grow-line {
+  from { transform: scaleX(0); }
+  to   { transform: none; }
+}
+@keyframes draw-stroke {
+  from { stroke-dashoffset: 1; }
+  to   { stroke-dashoffset: 0; }
 }
 .reveal {
   animation: reveal 600ms cubic-bezier(0.2, 0, 0, 1) both;
   animation-delay: var(--d, 0ms);
 }
+.reveal-up {
+  animation: reveal-up 850ms cubic-bezier(0.2, 0, 0, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+.grow-line {
+  transform-origin: left;
+  animation: grow-line 700ms cubic-bezier(0.2, 0, 0, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+.draw-stroke path {
+  stroke-dasharray: 1;
+  animation: draw-stroke 900ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* FAQ answers open and close smoothly where the browser can animate it (Chrome 131+, Edge);
+   elsewhere they open instantly, which is fine. */
+@supports (interpolate-size: allow-keywords) {
+  .faq-item {
+    interpolate-size: allow-keywords;
+  }
+  .faq-item::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition: block-size 350ms cubic-bezier(0.2, 0, 0, 1), content-visibility 350ms allow-discrete;
+  }
+  .faq-item[open]::details-content {
+    block-size: auto;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .reveal { animation: none; }
+  .reveal,
+  .reveal-up,
+  .grow-line {
+    animation: none;
+  }
+  .draw-stroke path {
+    animation: none;
+    stroke-dasharray: none;
+  }
+  .faq-item::details-content {
+    transition: none;
+  }
 }

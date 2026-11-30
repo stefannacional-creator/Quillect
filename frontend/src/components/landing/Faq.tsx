@@ -1,5 +1,7 @@
 import { ChevronDown } from "lucide-react";
 
+import Reveal from "@/components/landing/Reveal";
+
 const QUESTIONS = [
   {
     q: "What do I need to get started?",
@@ -31,16 +33,18 @@ export default function Faq() {
   return (
     <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-16 border-t border-line">
       <div className="mx-auto grid max-w-[1200px] gap-12 px-6 py-20 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-20 lg:py-28">
-        <h2
-          id="faq-heading"
-          className="font-serif text-4xl font-medium leading-tight tracking-tight text-ink sm:text-5xl"
-        >
-          Questions, answered plainly
-        </h2>
-        <div>
+        <Reveal>
+          <h2
+            id="faq-heading"
+            className="font-serif text-4xl font-medium leading-tight tracking-tight text-ink sm:text-5xl"
+          >
+            Questions, answered plainly
+          </h2>
+        </Reveal>
+        <Reveal delay={120}>
           {QUESTIONS.map((item) => (
-            <details key={item.q} className="group border-t border-line first:border-t-ink">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-5 text-lg font-medium text-ink [&::-webkit-details-marker]:hidden">
+            <details key={item.q} className="faq-item group border-t border-line first:border-t-ink">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-5 text-lg font-medium text-ink transition-colors duration-200 hover:text-accent [&::-webkit-details-marker]:hidden">
                 {item.q}
                 <ChevronDown
                   aria-hidden
@@ -51,7 +55,7 @@ export default function Faq() {
               <p className="max-w-xl pb-6 text-base leading-7 text-ink-2">{item.a}</p>
             </details>
           ))}
-        </div>
+        </Reveal>
       </div>
     </section>
   );

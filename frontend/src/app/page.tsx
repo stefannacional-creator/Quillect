@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import ClosingCta from "@/components/landing/ClosingCta";
+import Contact from "@/components/landing/Contact";
 import Facts from "@/components/landing/Facts";
 import Faq from "@/components/landing/Faq";
 import Features from "@/components/landing/Features";
@@ -41,6 +42,7 @@ export default function LandingPage() {
           <Features />
           <Plans />
           <Faq />
+          <Contact />
           <ClosingCta />
         </main>
         <SiteFooter />

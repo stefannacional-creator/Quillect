@@ -1,4 +1,5 @@
 import { ActivityCard, BriefMini, DoneMini } from "@/components/landing/Mini";
+import Reveal from "@/components/landing/Reveal";
 
 const STEPS = [
   {
@@ -25,20 +26,24 @@ export default function HowItWorks() {
   return (
     <section id="how" aria-labelledby="how-heading" className="scroll-mt-16">
       <div className="mx-auto max-w-[1200px] px-6 py-20 lg:py-28">
-        <h2
-          id="how-heading"
-          className="max-w-2xl font-serif text-4xl font-medium leading-tight tracking-tight text-ink sm:text-5xl"
-        >
-          From a few lines to a finished draft
-        </h2>
+        <Reveal>
+          <h2
+            id="how-heading"
+            className="max-w-2xl font-serif text-4xl font-medium leading-tight tracking-tight text-ink sm:text-5xl"
+          >
+            From a few lines to a finished draft
+          </h2>
+        </Reveal>
         <ol className="mt-14 grid gap-12 lg:grid-cols-3 lg:gap-10">
-          {STEPS.map((step) => (
-            <li key={step.n} className="flex min-w-0 flex-col">
+          {STEPS.map((step, index) => (
+            <Reveal as="li" key={step.n} delay={index * 140} className="flex min-w-0 flex-col">
               <span className="font-serif text-lg text-ink-2">{step.n}</span>
               <h3 className="mt-2 text-xl font-medium text-ink">{step.title}</h3>
               <p className="mt-3 text-base leading-7 text-ink-2">{step.text}</p>
-              <div className="mt-6 flex-1 [&>.card]:h-full">{step.visual}</div>
-            </li>
+              <div className="mt-6 flex-1 transition-transform duration-300 ease-out hover:-translate-y-1 [&>.card]:h-full">
+                {step.visual}
+              </div>
+            </Reveal>
           ))}
         </ol>
       </div>

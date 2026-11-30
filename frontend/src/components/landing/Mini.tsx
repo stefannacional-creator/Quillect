@@ -40,8 +40,11 @@ const STEPS: { label: string; done: boolean }[] = [
   { label: "Method", done: false },
 ];
 
-/** The agent's activity list. The last line is the one being written. */
-export function ActivityMini({ title = true }: { title?: boolean }) {
+/**
+ * The agent's activity list. The last line is the one being written. Pass `delays` (ms, one per
+ * line) to have the lines appear in turn on load; without it the list is simply there.
+ */
+export function ActivityMini({ title = true, delays }: { title?: boolean; delays?: number[] }) {
   return (
     <div aria-hidden>
       {title && <p className="text-xs font-medium text-ink-2">Activity</p>}
@@ -49,8 +52,8 @@ export function ActivityMini({ title = true }: { title?: boolean }) {
         {STEPS.map((step, index) => (
           <li
             key={step.label}
-            className="reveal flex items-center gap-2.5 text-sm text-ink-2"
-            style={{ ["--d" as string]: `${400 + index * 450}ms` }}
+            className={`flex items-center gap-2.5 text-sm text-ink-2 ${delays ? "reveal" : ""}`}
+            style={delays ? { ["--d" as string]: `${delays[index]}ms` } : undefined}
           >
             {step.done ? (
               <Check className="icon text-ok" strokeWidth={2} />
