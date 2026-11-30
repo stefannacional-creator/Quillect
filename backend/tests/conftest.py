@@ -6,9 +6,11 @@ no credentials and no heavy dependencies (see scripts/test.sh).
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import sys
 import types
+from pathlib import Path
 
 import pytest
 
@@ -31,18 +33,35 @@ _pdf = types.ModuleType("services.pdf_service")
 _pdf.calls = []  # type: ignore[attr-defined]  # (style, document_type) of each request
 
 
-def _fake_markdown_to_pdf(markdown, style=None, document_type=None):
-    _pdf.calls.append((style, document_type))  # type: ignore[attr-defined]
+def _fake_markdown_to_pdf(markdown, style=None, document_type=None, template=None):
+    _pdf.calls.append((style, document_type, template))  # type: ignore[attr-defined]
     return b"%PDF-fake:" + markdown.encode("utf-8")
 
 
 _pdf.markdown_to_pdf = _fake_markdown_to_pdf  # type: ignore[attr-defined]
+
+# The template choice is pure logic, so the fake shares the real implementation of it.
+_real_spec = importlib.util.spec_from_file_location(
+    "real_pdf_service", Path(__file__).resolve().parents[1] / "services" / "pdf_service.py"
+)
+_real_pdf = importlib.util.module_from_spec(_real_spec)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+_real_spec.loader.exec_module(_real_pdf)
+for _name in ("template_name", "TEMPLATE_INFO", "ATS_DOCUMENT_TYPES"):
+    setattr(_pdf, _name, getattr(_real_pdf, _name))
 sys.modules["services.pdf_service"] = _pdf
 
 # The agent pulls in langchain; tests that need one replace DocumentAgentService themselves.
 _agent = types.ModuleType("services.agent_service")
 _agent.DocumentAgentService = object  # type: ignore[attr-defined]
 sys.modules["services.agent_service"] = _agent
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    from services import ratelimit
+
+    ratelimit.reset()
 
 
 @pytest.fixture

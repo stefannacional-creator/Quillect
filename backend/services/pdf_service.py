@@ -193,8 +193,23 @@ _TEMPLATES: Final[dict[str, dict]] = {
 }
 
 
-def template_name(style: str | None, document_type: str | None) -> str:
-    """Which template to use: a resume is always ATS-plain; otherwise the writing style decides."""
+TEMPLATE_INFO: Final[tuple[dict[str, str], ...]] = (
+    {"id": "professional", "name": "Professional", "description": "Navy headings and tables, clean business look"},
+    {"id": "academic", "name": "Academic", "description": "Serif text, justified, simple ruled tables"},
+    {"id": "technical", "name": "Technical", "description": "Teal section bars and dark code blocks"},
+    {"id": "persuasive", "name": "Persuasive", "description": "Large bold headings and pull-quote callouts"},
+    {"id": "casual", "name": "Casual", "description": "Roomy spacing and soft coloured headings"},
+    {"id": "ats", "name": "ATS resume", "description": "Plain black on white, one column, safe for applicant tracking systems"},
+)
+
+
+def template_name(style: str | None, document_type: str | None, template: str | None = None) -> str:
+    """Which template to use. An explicit choice wins (and must exist); then a resume is always
+    ATS-plain; otherwise the writing style decides."""
+    if template:
+        if template not in _TEMPLATES:
+            raise ValueError(f"Unknown template: {template}")
+        return template
     if document_type in ATS_DOCUMENT_TYPES:
         return "ats"
     key = (style or "").strip().lower()
@@ -247,11 +262,12 @@ def markdown_to_pdf(
     markdown_text: str,
     style: str | None = None,
     document_type: str | None = None,
+    template: str | None = None,
 ) -> bytes:
     """Convert a Markdown string to PDF bytes, designed for the given style and document type."""
     from xhtml2pdf import pisa
 
-    name = template_name(style, document_type)
+    name = template_name(style, document_type, template)
     html_body = md_lib.markdown(
         _separate_lists(markdown_text),
         extensions=["tables", "fenced_code", "toc", "attr_list", "nl2br"],

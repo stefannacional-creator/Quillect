@@ -32,7 +32,7 @@ VERSIONS_TABLE: str = "document_versions"
 MAX_CONTENT_BYTES: int = 200 * 1024
 MAX_VERSIONS: int = 30
 
-LIST_COLUMNS: str = "id, title, document_type, topic, style, file_size, created_at, version, updated_at"
+LIST_COLUMNS: str = "id, title, document_type, topic, style, file_size, created_at, version, updated_at, pdf_template"
 PUBLIC_FIELDS: tuple[str, ...] = tuple(c.strip() for c in LIST_COLUMNS.split(","))
 MAX_PAGE_SIZE: int = 50
 
@@ -287,10 +287,15 @@ def read_content(row: dict[str, Any]) -> str:
 
 def rename_document(user_id: str, document_id: str, title: str) -> dict[str, Any]:
     """Change the title only. The stored file keeps its name."""
+    return update_fields(user_id, document_id, {"title": title})
+
+
+def update_fields(user_id: str, document_id: str, fields: dict[str, Any]) -> dict[str, Any]:
+    """Change title and/or pdf_template. The stored file keeps its name and content."""
     rows = (
         _get_client()
         .table(TABLE_NAME)
-        .update({"title": title})
+        .update(fields)
         .eq("user_id", str(user_id))
         .eq("id", str(document_id))
         .execute()

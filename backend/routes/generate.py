@@ -11,7 +11,8 @@ from pydantic import BaseModel
 from middleware.auth import CurrentUser
 from services.agent_service import DocumentAgentService
 from services.billing_service import BillingService
-from services.pdf_service import markdown_to_pdf
+from routes import pdf_common
+from services.pdf_service import TEMPLATE_INFO, template_name
 from services.storage_service import StorageQuotaExceeded, save_document
 
 logger: logging.Logger = logging.getLogger(__name__)
@@ -46,6 +47,7 @@ class PdfRequest(BaseModel):
     filename: Optional[str] = "document"
     style: Optional[str] = None
     document_type: Optional[str] = None
+    template: Optional[str] = None
 
 
 async def _save_completed_document(request: GenerateRequest, user_id: str, content: str) -> dict:
@@ -203,10 +205,18 @@ def save_document_endpoint(
         raise HTTPException(status_code=500, detail="Could not save the document.") from exc
 
 
+@router.get("/pdf-templates")
+def pdf_templates(style: str | None = None, document_type: str | None = None) -> dict:
+    """The PDF templates, and which one a document of this style and type gets by default."""
+    return {"templates": list(TEMPLATE_INFO), "default": template_name(style, document_type)}
+
+
 @router.post("/pdf")
-def download_pdf(request: PdfRequest):
+async def download_pdf(request: PdfRequest, user: CurrentUser):
     """Convert generated Markdown to a styled PDF and return it as a download."""
-    pdf_bytes = markdown_to_pdf(request.markdown, request.style, request.document_type)
+    pdf_bytes = await pdf_common.render(
+        str(user.id), request.markdown, request.style, request.document_type, request.template, bucket="pdf-generate"
+    )
     safe_name = "".join(c for c in request.filename if c.isalnum() or c in " -_") or "document"
     return Response(
         content=pdf_bytes,

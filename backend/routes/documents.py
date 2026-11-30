@@ -14,7 +14,6 @@ and someone else's id both return the same 404.
 from __future__ import annotations
 
 import re
-import time
 import uuid
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
@@ -22,10 +21,11 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from middleware.auth import CurrentUser
-from services import rewrite_service, storage_service
+from routes import pdf_common
+from services import ratelimit, rewrite_service, storage_service
 from services.billing_service import BillingService
-from services.markdown_sections import replace_body, section_body, split_sections
 from services.pdf_service import markdown_to_pdf
+from services.markdown_sections import replace_body, section_body, split_sections
 from services.storage_service import (
     ContentTooLarge,
     DocumentNotFound,
@@ -40,18 +40,8 @@ router: APIRouter = APIRouter()
 billing: BillingService = BillingService()
 
 REWRITES_PER_MINUTE: int = 10
-# shortcut: remembered per process, so with several instances the limit is per instance.
-_recent_rewrites: dict[str, list[float]] = {}
-
-
-def _rate_limited(user_id: str) -> bool:
-    now = time.monotonic()
-    recent = [t for t in _recent_rewrites.get(user_id, []) if now - t < 60]
-    if len(recent) >= REWRITES_PER_MINUTE:
-        _recent_rewrites[user_id] = recent
-        return True
-    _recent_rewrites[user_id] = [*recent, now]
-    return False
+PDF_PREVIEWS_PER_MINUTE: int = 10
+PDF_TIMEOUT_SECONDS: int = 20
 
 
 class DocumentOut(BaseModel):
@@ -64,6 +54,7 @@ class DocumentOut(BaseModel):
     created_at: str
     version: int = 1
     updated_at: str | None = None
+    pdf_template: str | None = None
 
 
 class DocumentWithContent(DocumentOut):
@@ -75,16 +66,25 @@ class DocumentList(BaseModel):
     next_cursor: str | None
 
 
-class RenameRequest(BaseModel):
-    title: str
+class UpdateRequest(BaseModel):
+    """Rename and/or choose the PDF template. An explicit null template means "automatic"."""
+
+    title: str | None = None
+    pdf_template: str | None = None
 
     @field_validator("title")
     @classmethod
-    def _clean(cls, value: str) -> str:
+    def _clean(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         value = value.strip()
         if not 1 <= len(value) <= 200:
             raise ValueError("Title must be 1 to 200 characters.")
         return value
+
+
+class PreviewRequest(BaseModel):
+    template: str | None = None
 
 
 class ContentRequest(BaseModel):
@@ -164,6 +164,7 @@ def download_my_document(
     document_id: uuid.UUID,
     user: CurrentUser,
     file_format: str = Query(default="md", alias="format", pattern="^(md|pdf)$"),
+    template: str | None = Query(default=None, max_length=30),
 ) -> Response:
     try:
         document = storage_service.get_document(str(user.id), str(document_id))
@@ -175,7 +176,12 @@ def download_my_document(
     # ASCII only: header values are latin-1, so a title in another script would crash the response.
     name = re.sub(r"[^A-Za-z0-9 _-]", "", document["title"]).strip() or "document"
     if file_format == "pdf":
-        body, media_type = markdown_to_pdf(document["content"], document.get("style"), document.get("document_type")), "application/pdf"
+        pdf_common.check_template(template)
+        body = markdown_to_pdf(
+            document["content"], document.get("style"), document.get("document_type"),
+            template or document.get("pdf_template"),
+        )
+        media_type = "application/pdf"
     else:
         body, media_type = document["content"].encode("utf-8"), "text/markdown; charset=utf-8"
     return Response(
@@ -217,6 +223,22 @@ def save_my_document_content(document_id: uuid.UUID, body: ContentRequest, user:
         return _save_failure(exc)
 
 
+@router.post("/{document_id}/preview-pdf")
+async def preview_my_document_pdf(document_id: uuid.UUID, body: PreviewRequest, user: CurrentUser) -> Response:
+    """The real PDF as it would download, with the chosen template (default: the stored or automatic one)."""
+    try:
+        document = storage_service.get_document(str(user.id), str(document_id))
+    except DocumentNotFound as exc:
+        raise _not_found() from exc
+    except StorageError as exc:
+        raise _storage_unavailable() from exc
+    pdf = await pdf_common.render(
+        str(user.id), document["content"], document.get("style"), document.get("document_type"),
+        body.template or document.get("pdf_template"), bucket="pdf-preview",
+    )
+    return Response(content=pdf, media_type="application/pdf", headers={"Cache-Control": "private, no-store"})
+
+
 @router.post("/{document_id}/rewrite")
 async def rewrite_my_document_section(
     document_id: uuid.UUID, body: RewriteRequest, request: Request, user: CurrentUser
@@ -225,7 +247,7 @@ async def rewrite_my_document_section(
     user_id = str(user.id)
     if not body.preset and not (body.instruction and body.instruction.strip()):
         raise HTTPException(status_code=422, detail="Choose a preset or write an instruction.")
-    if _rate_limited(user_id):
+    if not ratelimit.allow("rewrite", user_id, REWRITES_PER_MINUTE):
         raise HTTPException(status_code=429, detail="Too many rewrites. Wait a minute and try again.")
     billing.check_quota(user_id)  # HTTP 402 when the month's tokens are used up
 
@@ -302,9 +324,17 @@ def restore_my_document_version(document_id: uuid.UUID, version: int, body: Rest
 
 
 @router.patch("/{document_id}", response_model=DocumentOut)
-def rename_my_document(document_id: uuid.UUID, body: RenameRequest, user: CurrentUser) -> dict:
+def update_my_document(document_id: uuid.UUID, body: UpdateRequest, user: CurrentUser) -> dict:
+    fields: dict = {}
+    if body.title is not None:
+        fields["title"] = body.title
+    if "pdf_template" in body.model_fields_set:
+        pdf_common.check_template(body.pdf_template)
+        fields["pdf_template"] = body.pdf_template
+    if not fields:
+        raise HTTPException(status_code=422, detail="Nothing to change.")
     try:
-        return storage_service.rename_document(str(user.id), str(document_id), body.title)
+        return storage_service.update_fields(str(user.id), str(document_id), fields)
     except DocumentNotFound as exc:
         raise _not_found() from exc
 

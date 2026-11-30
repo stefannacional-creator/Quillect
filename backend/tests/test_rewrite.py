@@ -2,7 +2,6 @@ import types
 
 import pytest
 
-from routes import documents
 from routes.documents import router
 from services import storage_service
 from services.markdown_sections import replace_body, section_body, split_sections
@@ -26,7 +25,6 @@ class FakeLLM:
 def client_a(make_client):
     client = make_client(router, "/api/documents", user_id=A)
     client.app.state.llm = FakeLLM()
-    documents._recent_rewrites.clear()
     return client
 
 
