@@ -23,6 +23,8 @@ from typing import Any
 
 from supabase import Client, create_client
 
+from services.billing_service import BillingService
+
 logger: logging.Logger = logging.getLogger(__name__)
 
 BUCKET_NAME: str = os.getenv("SUPABASE_STORAGE_BUCKET", "documents")
@@ -32,6 +34,8 @@ LIST_COLUMNS: str = "id, title, document_type, topic, style, file_size, created_
 PUBLIC_FIELDS: tuple[str, ...] = tuple(c.strip() for c in LIST_COLUMNS.split(","))
 MAX_PAGE_SIZE: int = 50
 
+_billing: BillingService = BillingService()
+
 
 class DocumentNotFound(Exception):
     """No document with this id belongs to this user."""
@@ -39,6 +43,14 @@ class DocumentNotFound(Exception):
 
 class StorageError(Exception):
     """The storage bucket could not be read or written."""
+
+
+class StorageQuotaExceeded(Exception):
+    """Saving would pass the plan's document or storage limit. `reason` is "documents" or "bytes"."""
+
+    def __init__(self, reason: str, message: str) -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
 @lru_cache(maxsize=1)
@@ -109,6 +121,60 @@ def _get_row(user_id: str, document_id: str) -> dict[str, Any]:
     return rows[0]
 
 
+def get_storage_usage(user_id: str) -> dict[str, int]:
+    """How many documents the user has saved and how many bytes they take."""
+    rows = (
+        _get_client()
+        .table("user_storage_usage")
+        .select("document_count, used_bytes")
+        .eq("user_id", str(user_id))
+        .limit(1)
+        .execute()
+        .data
+        or []
+    )
+    row = rows[0] if rows else {}
+    return {
+        "document_count": int(row.get("document_count") or 0),
+        "used_bytes": int(row.get("used_bytes") or 0),
+    }
+
+
+def get_storage_summary(user_id: str) -> dict[str, int]:
+    """Usage plus the limits of the user's plan, as returned by GET /api/storage/usage."""
+    limits = _billing.get_entitlements(user_id)
+    usage = get_storage_usage(user_id)
+    return {
+        "used_bytes": usage["used_bytes"],
+        "document_count": usage["document_count"],
+        "max_storage_bytes": limits.max_storage_bytes,
+        "max_documents": limits.max_documents,
+    }
+
+
+def _enforce_quota(user_id: str, new_size: int) -> None:
+    """Raise StorageQuotaExceeded if saving `new_size` more bytes would pass a limit.
+
+    Only saving is blocked. A user who is over the limit (after a downgrade) can still read,
+    download and delete. shortcut: two saves at the same instant can both pass this check and
+    exceed the limit by one document; move the check into a database function if limits become hard.
+    """
+    limits = _billing.get_entitlements(user_id)
+    usage = get_storage_usage(user_id)
+    if usage["document_count"] >= limits.max_documents:
+        raise StorageQuotaExceeded(
+            "documents",
+            f"You have reached your limit of {limits.max_documents:,} saved documents. "
+            "Delete a document or upgrade your plan to save more.",
+        )
+    if usage["used_bytes"] + new_size > limits.max_storage_bytes:
+        raise StorageQuotaExceeded(
+            "bytes",
+            f"Saving this document would pass your {limits.max_storage_bytes // (1024 * 1024)} MB "
+            "storage limit. Delete a document or upgrade your plan to save more.",
+        )
+
+
 def save_document(
     title: str,
     document_type: str,
@@ -122,6 +188,8 @@ def save_document(
     file_name = f"{_slugify(title) or 'document'}_{uuid.uuid4().hex[:8]}.md"
     path = f"{user_id}/{file_name}"
     file_bytes = content.encode("utf-8")
+
+    _enforce_quota(str(user_id), len(file_bytes))  # before anything is uploaded
 
     client.storage.from_(BUCKET_NAME).upload(
         path=path,

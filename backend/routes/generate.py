@@ -12,7 +12,7 @@ from middleware.auth import CurrentUser
 from services.agent_service import DocumentAgentService
 from services.billing_service import BillingService
 from services.pdf_service import markdown_to_pdf
-from services.storage_service import save_document
+from services.storage_service import StorageQuotaExceeded, save_document
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -67,6 +67,9 @@ async def _save_completed_document(request: GenerateRequest, user_id: str, conte
             ),
             timeout=SAVE_TIMEOUT_SECONDS,
         )
+    except StorageQuotaExceeded as exc:
+        logger.info("Storage limit reached for user %s (%s)", user_id, exc.reason)
+        return {"type": "save_failed", "reason": "storage_quota", "message": str(exc)}
     except Exception:
         logger.exception("Could not save the generated document for user %s", user_id)
         return {
@@ -92,7 +95,7 @@ async def generate_document_stream(
       {"type": "tool_result",     "name": str, "result": str}
       {"type": "complete",        "document": str}
       {"type": "saved",           "document_id": str, "title": str}      (after complete)
-      {"type": "save_failed",     "reason": "error", "message": str}     (after complete)
+      {"type": "save_failed",     "reason": "error" | "storage_quota", "message": str}  (after complete)
       {"type": "usage",          "input_tokens": int, "output_tokens": int, "total_tokens": int}
       {"type": "error",           "message": str}
     """
@@ -191,8 +194,11 @@ def save_document_endpoint(
             user_id=verified_user_id,
         )
         return record
+    except StorageQuotaExceeded as exc:
+        raise HTTPException(status_code=402, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        logger.exception("Could not save a document for user %s", user.id)
+        raise HTTPException(status_code=500, detail="Could not save the document.") from exc
 
 
 @router.post("/pdf")

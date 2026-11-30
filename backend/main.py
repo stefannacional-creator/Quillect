@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 import os
 from routes.documents import router as documents_router
 from routes.generate import router as generate_router
+from routes.storage import router as storage_router
 from routes.upload import router as upload_router
 from routes.usage import router as usage_router
 from services.llm_service import get_llm
@@ -50,6 +51,7 @@ app.include_router(generate_router, prefix="/api/generate", tags=["generate"])
 app.include_router(upload_router, prefix="/api/upload-reference", tags=["upload"])
 app.include_router(usage_router, prefix="/api/usage", tags=["usage"])
 app.include_router(documents_router, prefix="/api/documents", tags=["documents"])
+app.include_router(storage_router, prefix="/api/storage", tags=["storage"])
 
 
 @app.get("/health")

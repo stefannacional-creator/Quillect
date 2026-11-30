@@ -42,7 +42,8 @@ class FakeTable:
     def __init__(self, db: "FakeSupabase", name: str) -> None:
         self._db = db
         self._name = name
-        self._store = db.tables.setdefault(name, [])
+        # views are computed on every use; tables live in db.tables
+        self._store = db.views[name](db) if name in db.views else db.tables.setdefault(name, [])
         self._op = "select"
         self._payload: Any = None
         self._filters: list[Callable[[dict], bool]] = []
@@ -209,10 +210,23 @@ class FakeStorage:
         return FakeBucket(self.buckets.setdefault(bucket, {}), self.fail)
 
 
+def _storage_usage_view(db: "FakeSupabase") -> list[dict]:
+    """user_storage_usage from 0004_storage_usage.sql."""
+    totals: dict[str, dict] = {}
+    for doc in db.tables.get("documents", []):
+        if doc.get("user_id"):
+            t = totals.setdefault(doc["user_id"], {"user_id": doc["user_id"],
+                                                   "document_count": 0, "used_bytes": 0})
+            t["document_count"] += 1
+            t["used_bytes"] += int(doc.get("file_size") or 0)
+    return list(totals.values())
+
+
 class FakeSupabase:
     """Quacks like supabase.Client for table queries and storage."""
 
     def __init__(self) -> None:
+        self.views = {"user_storage_usage": _storage_usage_view}
         self.tables: dict[str, list[dict]] = {}
         self.fail_tables: set[str] = set()
         self.storage = FakeStorage()
