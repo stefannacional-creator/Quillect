@@ -18,13 +18,11 @@ import os
 import re
 import uuid
 from datetime import datetime
-from functools import lru_cache
 from typing import Any
-
-from supabase import Client, create_client
 
 from services.billing_service import BillingService
 from services.plans import Entitlements
+from services.supabase_client import get_client as _get_client
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -52,14 +50,6 @@ class StorageQuotaExceeded(Exception):
     def __init__(self, reason: str, message: str) -> None:
         super().__init__(message)
         self.reason = reason
-
-
-@lru_cache(maxsize=1)
-def _get_client() -> Client:
-    """One client per process, built on first use (not per call: QUI-003, QUI-006)."""
-    return create_client(
-        os.getenv("SUPABASE_URL", ""), os.getenv("SUPABASE_SERVICE_KEY", "")
-    )
 
 
 def _slugify(text: str) -> str:

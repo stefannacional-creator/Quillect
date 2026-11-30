@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Paperclip, X, ChevronDown } from "lucide-react";
 import { uploadReference, type UploadResult } from "@/utils/api";
+import { DOCUMENT_TYPES, STYLES } from "@/utils/documentOptions";
 
 export interface FormData {
   title: string;
@@ -18,29 +19,6 @@ interface Props {
   generating: boolean;
   token: string;
 }
-
-const DOCUMENT_TYPES = [
-  "Business Report",
-  "Technical Document",
-  "Research Paper",
-  "Project Proposal",
-  "User Guide / Tutorial",
-  "Business Plan",
-  "White Paper",
-  "Case Study",
-  "Executive Summary",
-  "Meeting Minutes",
-  "Marketing Strategy",
-  "Product Specification",
-];
-
-const STYLES = [
-  "professional",
-  "academic",
-  "technical",
-  "persuasive",
-  "casual",
-];
 
 export default function DocumentForm({ onGenerate, generating, token }: Props) {
   const [form, setForm] = useState<FormData>({
