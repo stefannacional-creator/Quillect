@@ -20,4 +20,5 @@ export interface UsageSummary {
   used: number;
   quota: number;
   cost_usd: number;
+  plan?: { id: string; name: string };
 }

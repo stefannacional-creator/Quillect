@@ -10,6 +10,11 @@
  * `Authorization: Bearer <token>`.
  */
 
+import { ApiError, apiFetch, apiFetchBlob, saveBlob, toApiError } from "@/utils/apiClient";
+import type { UsageSummary } from "@/types/auth.types";
+
+export { ApiError };
+
 export interface GenerateRequest {
   title: string;
   document_type: string;
@@ -73,10 +78,8 @@ export async function generateDocument(
     throw err;
   }
 
-  if (!response.ok) {
-    const text = await response.text().catch(() => response.statusText);
-    throw new Error(`Server error ${response.status}: ${text}`);
-  }
+  // 401 (signed out) and 402 (quota) arrive here, before any event is streamed.
+  if (!response.ok) throw await toApiError(response);
 
   if (!response.body) {
     throw new Error("Response body is null — streaming not supported.");
@@ -130,22 +133,13 @@ export interface UploadResult {
 }
 
 export async function uploadReference(file: File, token: string): Promise<UploadResult> {
-  const authHeader: string = String(`Bearer ${token}`);
   const form: FormData = new FormData();
   form.append("file", file);
-
-  const response = await fetch("/api/upload-reference", {
+  const data = await apiFetch<UploadResult>("/api/upload-reference", {
+    token,
     method: "POST",
-    headers: { Authorization: authHeader },
     body: form,
   });
-
-  if (!response.ok) {
-    const text = await response.text().catch(() => response.statusText);
-    throw new Error(`Upload failed ${response.status}: ${text}`);
-  }
-
-  const data = await response.json();
   return {
     text: String(data.text),
     truncated: Boolean(data.truncated),
@@ -157,24 +151,11 @@ export async function uploadReference(file: File, token: string): Promise<Upload
  * Convert a Markdown string to a PDF and trigger a browser download.
  */
 export async function downloadAsPdf(markdown: string, filename: string): Promise<void> {
-  const response = await fetch("/api/generate/pdf", {
+  const blob: Blob = await apiFetchBlob("/api/generate/pdf", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ markdown, filename }),
+    body: { markdown, filename },
   });
-
-  if (!response.ok) {
-    const text = await response.text().catch(() => response.statusText);
-    throw new Error(`PDF generation failed ${response.status}: ${text}`);
-  }
-
-  const blob = await response.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${filename}.pdf`;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlob(blob, `${filename}.pdf`);
 }
 
 /**
@@ -182,24 +163,6 @@ export async function downloadAsPdf(markdown: string, filename: string): Promise
  *
  * @param token   Supabase session access_token for authentication.
  */
-export async function fetchMonthlyUsage(
-  token: string
-): Promise<{ used: number; quota: number; cost_usd: number }> {
-  const authHeader: string = String(`Bearer ${token}`);
-  const response = await fetch("/api/usage/me", {
-    method: "GET",
-    headers: { Authorization: authHeader },
-  });
-
-  if (!response.ok) {
-    const text: string = await response.text().catch(() => response.statusText);
-    throw new Error(`Usage fetch failed ${response.status}: ${text}`);
-  }
-
-  const data = await response.json();
-  return {
-    used: Number(data.used),
-    quota: Number(data.quota),
-    cost_usd: Number(data.cost_usd),
-  };
+export async function fetchMonthlyUsage(token: string): Promise<UsageSummary> {
+  return apiFetch<UsageSummary>("/api/usage/me", { token });
 }
