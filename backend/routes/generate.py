@@ -44,6 +44,8 @@ class SaveRequest(BaseModel):
 class PdfRequest(BaseModel):
     markdown: str
     filename: Optional[str] = "document"
+    style: Optional[str] = None
+    document_type: Optional[str] = None
 
 
 async def _save_completed_document(request: GenerateRequest, user_id: str, content: str) -> dict:
@@ -204,7 +206,7 @@ def save_document_endpoint(
 @router.post("/pdf")
 def download_pdf(request: PdfRequest):
     """Convert generated Markdown to a styled PDF and return it as a download."""
-    pdf_bytes = markdown_to_pdf(request.markdown)
+    pdf_bytes = markdown_to_pdf(request.markdown, request.style, request.document_type)
     safe_name = "".join(c for c in request.filename if c.isalnum() or c in " -_") or "document"
     return Response(
         content=pdf_bytes,

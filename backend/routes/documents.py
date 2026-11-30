@@ -108,7 +108,7 @@ def download_my_document(
     # ASCII only: header values are latin-1, so a title in another script would crash the response.
     name = re.sub(r"[^A-Za-z0-9 _-]", "", document["title"]).strip() or "document"
     if file_format == "pdf":
-        body, media_type = markdown_to_pdf(document["content"]), "application/pdf"
+        body, media_type = markdown_to_pdf(document["content"], document.get("style"), document.get("document_type")), "application/pdf"
     else:
         body, media_type = document["content"].encode("utf-8"), "text/markdown; charset=utf-8"
     return Response(

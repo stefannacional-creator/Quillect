@@ -20,6 +20,7 @@ DOCUMENT_TYPES: Final[tuple[str, ...]] = (
     "Meeting Minutes",
     "Marketing Strategy",
     "Product Specification",
+    "Resume (ATS)",
 )
 
 STYLES: Final[tuple[str, ...]] = (
@@ -29,3 +30,6 @@ STYLES: Final[tuple[str, ...]] = (
     "persuasive",
     "casual",
 )
+
+# Document types that stay plain so applicant tracking systems can read them.
+ATS_DOCUMENT_TYPES: Final[frozenset[str]] = frozenset({"Resume (ATS)"})

@@ -16,6 +16,7 @@ export const DOCUMENT_TYPES: readonly string[] = [
   "Meeting Minutes",
   "Marketing Strategy",
   "Product Specification",
+  "Resume (ATS)",
 ];
 
 export const STYLES: readonly string[] = [

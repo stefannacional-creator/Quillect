@@ -12,9 +12,11 @@ interface Props {
   document: string;
   generating: boolean;
   title?: string;
+  style?: string;
+  documentType?: string;
 }
 
-export default function DocumentPreview({ document, generating, title = "document" }: Props) {
+export default function DocumentPreview({ document, generating, title = "document", style, documentType }: Props) {
   const [copied, setCopied] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
 
@@ -27,7 +29,7 @@ export default function DocumentPreview({ document, generating, title = "documen
   const handleDownloadPdf = async () => {
     setPdfLoading(true);
     try {
-      await downloadAsPdf(document, title);
+      await downloadAsPdf(document, title, { style, documentType });
     } finally {
       setPdfLoading(false);
     }

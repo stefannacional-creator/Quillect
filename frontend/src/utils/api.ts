@@ -153,12 +153,17 @@ export async function uploadReference(file: File, token: string): Promise<Upload
 }
 
 /**
- * Convert a Markdown string to a PDF and trigger a browser download.
+ * Convert a Markdown string to a PDF and trigger a browser download. The style and document type
+ * choose how the PDF is designed.
  */
-export async function downloadAsPdf(markdown: string, filename: string): Promise<void> {
+export async function downloadAsPdf(
+  markdown: string,
+  filename: string,
+  look?: { style?: string; documentType?: string }
+): Promise<void> {
   const blob: Blob = await apiFetchBlob("/api/generate/pdf", {
     method: "POST",
-    body: { markdown, filename },
+    body: { markdown, filename, style: look?.style, document_type: look?.documentType },
   });
   saveBlob(blob, `${filename}.pdf`);
 }

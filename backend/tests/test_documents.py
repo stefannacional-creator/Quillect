@@ -207,6 +207,13 @@ def test_download_pdf_is_built_from_the_stored_markdown(db, client_a):
     assert res.content == b"%PDF-fake:# Hello"
 
 
+def test_download_pdf_uses_the_stored_style_and_type(db, client_a):
+    from conftest import _pdf
+    doc = add(A, content="# Hello")
+    client_a.get(f"/api/documents/{doc['id']}/download?format=pdf")
+    assert _pdf.calls[-1] == ("professional", "Business Report")
+
+
 def test_download_filename_is_ascii_safe(db, client_a):
     doc = add(A, 'Отчёт "Q3"/..\\x')
     res = client_a.get(f"/api/documents/{doc['id']}/download")

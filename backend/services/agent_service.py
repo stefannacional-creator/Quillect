@@ -24,6 +24,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 
+from constants import ATS_DOCUMENT_TYPES
 from services.llm_service import get_llm
 from tools.document_tools import DocumentBuilder, execute_tool, get_tool_definitions
 
@@ -55,6 +56,18 @@ Your goal is to produce comprehensive, polished, and beautifully structured docu
 - Include concrete examples, data, and actionable recommendations where relevant.
 - After writing ALL sections, you MUST call `finalize_document` â€” never stop without it.
 """
+
+
+# Resumes are read by applicant tracking systems first, so they follow different rules from
+# the long-form default above.
+RESUME_RULES = (
+    "\n\nThis is a RESUME. It overrides the section length and formatting rules above:\n"
+    "- Plain, ATS-friendly Markdown: `# Full name`, then ONE contact line (city | email | phone | link), then `##` sections with standard names: Summary, Skills, Experience, Education (optionally Certifications, Projects).\n"
+    "- Under Experience use `###` for 'Job title, Company', an italic line for place and dates, then `-` bullets that start with an action verb and carry a number or result where the brief gives one.\n"
+    "- No tables, columns, images, emoji or code blocks. Put a blank line before every list.\n"
+    "- Short: sections are a few lines or bullets, the whole resume fits one or two pages.\n"
+    "- Use the exact keywords from the brief and any reference. Never invent employers, dates, degrees or figures; leave out what was not given."
+)
 
 
 # ---------------------------------------------------------------------------
@@ -102,6 +115,7 @@ class DocumentAgentService:
             "1. Plan the full outline first.\n"
             "2. Write every section with rich, detailed Markdown content.\n"
             "3. Call finalize_document when all sections are complete."
+            + (RESUME_RULES if document_type in ATS_DOCUMENT_TYPES else "")
         )
 
         messages: list = [

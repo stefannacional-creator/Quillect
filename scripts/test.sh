@@ -10,4 +10,4 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root/backend"
-uv run --no-project --with pytest --with fastapi --with httpx --with stripe pytest -q "$@"
+uv run --no-project --with pytest --with fastapi --with httpx --with stripe --with markdown pytest -q "$@"

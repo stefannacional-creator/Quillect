@@ -20,6 +20,7 @@ export default function GeneratePage(): JSX.Element {
   const [generating, setGenerating] = useState<boolean>(Boolean(false));
   const [document, setDocument] = useState<string>(String(""));
   const [documentTitle, setDocumentTitle] = useState<string>(String("document"));
+  const [look, setLook] = useState<{ style: string; documentType: string }>({ style: "professional", documentType: "" });
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [usageEvent, setUsageEvent] = useState<AgentEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +40,7 @@ export default function GeneratePage(): JSX.Element {
     setGenerating(Boolean(true));
     setDocument(String(""));
     setDocumentTitle(String(formData.title || "document"));
+    setLook({ style: formData.style, documentType: formData.document_type });
     setEvents([]);
     setUsageEvent(null);
     setSaved(null);
@@ -212,7 +214,7 @@ export default function GeneratePage(): JSX.Element {
         )}
 
         <div className="min-h-0 flex-1">
-          <DocumentPreview document={document} generating={generating} title={documentTitle} />
+          <DocumentPreview document={document} generating={generating} title={documentTitle} style={look.style} documentType={look.documentType} />
         </div>
       </section>
     </div>
