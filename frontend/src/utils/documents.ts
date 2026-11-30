@@ -122,13 +122,35 @@ export function saveContent(
   id: string,
   content: string,
   baseVersion: number,
-  note?: string
+  note?: string,
+  source: "edit" | "ai_rewrite" = "edit"
 ): Promise<DocumentDetail> {
   return apiFetch<DocumentDetail>(`/api/documents/${id}/content`, {
     token,
     method: "PUT",
-    body: { content, base_version: baseVersion, note: note?.trim() || null },
+    body: { content, base_version: baseVersion, note: note?.trim() || null, source },
   });
+}
+
+export type RewritePreset = "shorter" | "longer" | "formal" | "simpler" | "grammar";
+
+export interface RewriteProposal {
+  heading: string;
+  heading_index: number;
+  original: string;
+  replacement: string;
+  /** The whole document with the section replaced: save this to accept. */
+  full_text: string;
+  tokens: number;
+}
+
+/** Ask for a rewrite of one section. Nothing is saved until the proposal is accepted. */
+export function proposeRewrite(
+  token: string,
+  id: string,
+  request: { heading_index: number; preset: RewritePreset | null; instruction: string | null; base_version: number }
+): Promise<RewriteProposal> {
+  return apiFetch<RewriteProposal>(`/api/documents/${id}/rewrite`, { token, method: "POST", body: request });
 }
 
 export function listVersions(token: string, id: string): Promise<VersionInfo[]> {

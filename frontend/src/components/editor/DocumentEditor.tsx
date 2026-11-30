@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { Check } from "lucide-react";
 
 import MarkdownEditor from "@/components/editor/MarkdownEditor";
+import RewritePanel from "@/components/editor/RewritePanel";
 import Banner from "@/components/ui/Banner";
 import Dialog from "@/components/ui/Dialog";
 import { useAuth } from "@/hooks/useAuth";
@@ -231,6 +232,17 @@ export default function DocumentEditor({ doc, token, onSaved, onExit, onOpenHist
         {error && <Banner tone="danger">{error}</Banner>}
         {tooLarge && <Banner tone="danger">A document can be at most 200 KB.</Banner>}
       </div>
+
+      <RewritePanel
+        doc={doc}
+        token={token}
+        dirty={dirty}
+        onAccepted={(updated) => {
+          setText(updated.content);
+          setSavedAt(updated.version);
+          onSaved(updated);
+        }}
+      />
 
       <div className="flex shrink-0 gap-1 border-b border-line px-5 pt-2 lg:hidden" role="tablist" aria-label="Editor view">
         {(["write", "preview"] as const).map((t) => (

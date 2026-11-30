@@ -14,14 +14,17 @@ and someone else's id both return the same 404.
 from __future__ import annotations
 
 import re
+import time
 import uuid
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from middleware.auth import CurrentUser
-from services import storage_service
+from services import rewrite_service, storage_service
+from services.billing_service import BillingService
+from services.markdown_sections import replace_body, section_body, split_sections
 from services.pdf_service import markdown_to_pdf
 from services.storage_service import (
     ContentTooLarge,
@@ -34,6 +37,21 @@ from services.storage_service import (
 )
 
 router: APIRouter = APIRouter()
+billing: BillingService = BillingService()
+
+REWRITES_PER_MINUTE: int = 10
+# shortcut: remembered per process, so with several instances the limit is per instance.
+_recent_rewrites: dict[str, list[float]] = {}
+
+
+def _rate_limited(user_id: str) -> bool:
+    now = time.monotonic()
+    recent = [t for t in _recent_rewrites.get(user_id, []) if now - t < 60]
+    if len(recent) >= REWRITES_PER_MINUTE:
+        _recent_rewrites[user_id] = recent
+        return True
+    _recent_rewrites[user_id] = [*recent, now]
+    return False
 
 
 class DocumentOut(BaseModel):
@@ -73,6 +91,21 @@ class ContentRequest(BaseModel):
     content: str
     base_version: int = Field(ge=1)
     note: str | None = Field(default=None, max_length=200)
+    source: str = Field(default="edit", pattern="^(edit|ai_rewrite)$")
+
+
+class RewriteRequest(BaseModel):
+    heading_index: int = Field(ge=0)
+    preset: str | None = None
+    instruction: str | None = Field(default=None, max_length=rewrite_service.MAX_INSTRUCTION)
+    base_version: int = Field(ge=1)
+
+    @field_validator("preset")
+    @classmethod
+    def _preset(cls, value: str | None) -> str | None:
+        if value is not None and value not in rewrite_service.PRESETS:
+            raise ValueError("Unknown preset.")
+        return value
 
 
 class RestoreRequest(BaseModel):
@@ -178,10 +211,68 @@ _SAVE_ERRORS = (VersionConflict, DocumentNotFound, VersionNotFound, ContentTooLa
 def save_my_document_content(document_id: uuid.UUID, body: ContentRequest, user: CurrentUser):
     try:
         return storage_service.update_content(
-            str(user.id), str(document_id), body.content, body.base_version, "edit", body.note
+            str(user.id), str(document_id), body.content, body.base_version, body.source, body.note
         )
     except _SAVE_ERRORS as exc:
         return _save_failure(exc)
+
+
+@router.post("/{document_id}/rewrite")
+async def rewrite_my_document_section(
+    document_id: uuid.UUID, body: RewriteRequest, request: Request, user: CurrentUser
+) -> dict:
+    """Propose a rewrite of one section. Nothing is saved: the client applies it with PUT /content."""
+    user_id = str(user.id)
+    if not body.preset and not (body.instruction and body.instruction.strip()):
+        raise HTTPException(status_code=422, detail="Choose a preset or write an instruction.")
+    if _rate_limited(user_id):
+        raise HTTPException(status_code=429, detail="Too many rewrites. Wait a minute and try again.")
+    billing.check_quota(user_id)  # HTTP 402 when the month's tokens are used up
+
+    try:
+        document = storage_service.get_document(user_id, str(document_id))
+    except DocumentNotFound as exc:
+        raise _not_found() from exc
+    except StorageError as exc:
+        raise _storage_unavailable() from exc
+    if int(document["version"]) != body.base_version:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={"detail": "version_conflict", "current_version": int(document["version"])},
+        )
+
+    content: str = document["content"]
+    sections = split_sections(content)
+    if body.heading_index >= len(sections):
+        raise HTTPException(status_code=422, detail="That section no longer exists.")
+    section = sections[body.heading_index]
+    original = section_body(content, section)
+    if not original.strip():
+        raise HTTPException(status_code=422, detail="That section has no text to rewrite.")
+
+    def record(input_tokens: int, output_tokens: int) -> None:
+        if input_tokens or output_tokens:
+            billing.record_usage(user_id=user_id, input_tokens=input_tokens, output_tokens=output_tokens,
+                                 document_id=str(document_id))
+
+    try:
+        result = await rewrite_service.rewrite_section(
+            request.app.state.llm, section, original, body.preset, body.instruction
+        )
+    except rewrite_service.RewriteRejected as exc:
+        record(*getattr(exc, "usage", (0, 0)))
+        raise HTTPException(status_code=502, detail="The model's answer could not be used. Try again.") from exc
+    except rewrite_service.RewriteFailed as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    record(result.input_tokens, result.output_tokens)
+    return {
+        "heading": section.heading,
+        "heading_index": section.index,
+        "original": original.strip("\n"),
+        "replacement": result.replacement,
+        "full_text": replace_body(content, section, result.replacement),
+        "tokens": result.input_tokens + result.output_tokens,
+    }
 
 
 @router.get("/{document_id}/versions", response_model=list[VersionOut])
