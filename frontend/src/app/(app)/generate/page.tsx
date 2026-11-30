@@ -21,6 +21,7 @@ export default function GeneratePage(): JSX.Element {
   const [document, setDocument] = useState<string>(String(""));
   const [documentTitle, setDocumentTitle] = useState<string>(String("document"));
   const [look, setLook] = useState<{ style: string; documentType: string }>({ style: "professional", documentType: "" });
+  const [completedCount, setCompletedCount] = useState<number>(0);
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [usageEvent, setUsageEvent] = useState<AgentEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +52,7 @@ export default function GeneratePage(): JSX.Element {
       await generateDocument(formData, (event: AgentEvent) => {
         if (event.type === "complete") {
           setDocument(String(event.document ?? ""));
+          setCompletedCount((n) => n + 1);
           setGenerating(Boolean(false));
         } else if (event.type === "usage") {
           setUsageEvent(event);
@@ -120,7 +122,7 @@ export default function GeneratePage(): JSX.Element {
         aria-label="Brief"
         className="flex w-full shrink-0 flex-col gap-4 pb-4 lg:w-[400px] lg:overflow-y-auto"
       >
-        <DocumentForm onGenerate={handleGenerate} generating={generating} token={token} />
+        <DocumentForm completedCount={completedCount} onGenerate={handleGenerate} generating={generating} token={token} />
 
         {(generating || events.length > 0) && (
           <AgentLog events={events} generating={generating} />

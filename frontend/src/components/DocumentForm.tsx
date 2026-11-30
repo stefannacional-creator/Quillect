@@ -9,6 +9,17 @@ import {
   DOCUMENT_TYPES,
   STYLES,
 } from "@/utils/documentOptions";
+import DetailsFields from "@/components/form/DetailsFields";
+import { useAuth } from "@/hooks/useAuth";
+import {
+  detailsSize,
+  fetchBriefSchemas,
+  MAX_DETAILS_CHARS,
+  missingFields,
+  schemaFor,
+  type BriefSchemas,
+  type Details,
+} from "@/utils/briefSchemas";
 import { fetchSettings } from "@/utils/settings";
 
 export interface FormData {
@@ -18,15 +29,25 @@ export interface FormData {
   style: string;
   additional_instructions: string;
   reference_content?: string;
+  /** Answers to the fields of the chosen document type. */
+  details?: Details;
 }
 
 interface Props {
   onGenerate: (data: FormData) => void;
   generating: boolean;
   token: string;
+  /** Counts finished generations: the saved draft of the form is cleared each time it goes up. */
+  completedCount?: number;
 }
 
-export default function DocumentForm({ onGenerate, generating, token }: Props) {
+export default function DocumentForm({ onGenerate, generating, token, completedCount = 0 }: Props) {
+  const { user, loading: authLoading } = useAuth();
+  const draftKey: string = `quillect:brief:${user?.id ?? "anon"}`;
+  const [schemas, setSchemas] = useState<BriefSchemas | null>(null);
+  const [details, setDetails] = useState<Details>({});
+  const [problems, setProblems] = useState<string[]>([]);
+  const [restored, setRestored] = useState<boolean>(false);
   const [form, setForm] = useState<FormData>({
     title: "",
     document_type: DEFAULT_DOCUMENT_TYPE,
@@ -65,6 +86,68 @@ export default function DocumentForm({ onGenerate, generating, token }: Props) {
       });
   }, [token]);
 
+  useEffect(() => {
+    fetchBriefSchemas(token)
+      .then(setSchemas)
+      .catch(() => {
+        // Without the field definitions the form falls back to the free-text brief.
+      });
+  }, [token]);
+
+  // A long form survives a refresh: keep a draft on this device until a document is generated.
+  const draftLoaded = useRef<boolean>(false);
+  // What was in the form when the last document finished: that is not a draft any more.
+  const generatedWith = useRef<string | null>(null);
+  const briefKey = (f: FormData): string => JSON.stringify([f.title, f.topic, f.document_type, f.style]);
+  useEffect(() => {
+    if (draftLoaded.current || authLoading) return;
+    draftLoaded.current = true;
+    try {
+      const raw: string | null = localStorage.getItem(draftKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { form: FormData; details: Details };
+      setForm((f) => ({ ...f, ...saved.form, reference_content: undefined }));
+      setDetails(saved.details ?? {});
+      setRestored(true);
+    } catch {
+      // unreadable draft: start fresh
+    }
+  }, [draftKey, authLoading]);
+
+  useEffect(() => {
+    if (!draftLoaded.current) return;
+    const timer = setTimeout(() => {
+      try {
+        const { reference_content: _ignored, ...rest } = form;
+        void _ignored;
+        const generated: boolean = generatedWith.current === briefKey(form) && Object.keys(details).length === 0;
+        const empty: boolean = generated || (!form.title && !form.topic && Object.keys(details).length === 0);
+        if (empty) localStorage.removeItem(draftKey);
+        else localStorage.setItem(draftKey, JSON.stringify({ form: rest, details }));
+      } catch {
+        // storage full or blocked: no draft
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  });
+
+  useEffect(() => {
+    if (completedCount === 0) return;
+    generatedWith.current = briefKey(form);
+    try {
+      localStorage.removeItem(draftKey);
+    } catch {
+      // ignore
+    }
+    setDetails({});
+    setRestored(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [completedCount, draftKey]);
+
+  const shape = schemas ? schemaFor(schemas, form.document_type) : null;
+  const structured: boolean = shape !== null && !shape.generic;
+  const size: number = detailsSize(details);
+
   const [referenceFile, setReferenceFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -100,8 +183,13 @@ export default function DocumentForm({ onGenerate, generating, token }: Props) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.title.trim() || !form.topic.trim()) return;
-    onGenerate(form);
+    if (!form.title.trim()) return;
+    const missing: string[] = shape ? missingFields(shape.fields, details) : [];
+    if (!structured && !form.topic.trim()) missing.push("Topic is required.");
+    if (size > MAX_DETAILS_CHARS) missing.push(`The details are too long (at most ${MAX_DETAILS_CHARS.toLocaleString()} characters in total).`);
+    setProblems(missing);
+    if (missing.length) return;
+    onGenerate({ ...form, details: shape ? details : undefined });
   };
 
   return (
@@ -173,21 +261,59 @@ export default function DocumentForm({ onGenerate, generating, token }: Props) {
         </div>
       </fieldset>
 
-      {/* Topic */}
-      <div>
-        <label htmlFor="doc-topic" className="label">
-          Topic
-        </label>
-        <textarea
-          id="doc-topic"
-          value={form.topic}
-          onChange={(e) => setForm({ ...form, topic: e.target.value })}
-          placeholder="What the document should cover. More context gives a better result."
-          rows={5}
-          className="field resize-none"
-          required
-        />
-      </div>
+      {restored && (
+        <p className="rounded-control border border-line px-3 py-2 text-xs text-ink-2" role="status">
+          We restored what you were filling in last time.
+        </p>
+      )}
+
+      {structured && shape ? (
+        <section aria-label={`${form.document_type} details`} className="space-y-4">
+          {shape.intro && <p className="text-xs leading-5 text-ink-3">{shape.intro}</p>}
+          <DetailsFields fields={shape.fields} value={details} onChange={setDetails} disabled={generating} />
+          <div>
+            <label htmlFor="doc-topic" className="label">
+              Anything else <span className="font-normal text-ink-3">optional</span>
+            </label>
+            <textarea
+              id="doc-topic"
+              value={form.topic}
+              onChange={(e) => setForm({ ...form, topic: e.target.value })}
+              placeholder="Anything the fields above do not cover"
+              rows={2}
+              className="field resize-none"
+            />
+          </div>
+          {size > MAX_DETAILS_CHARS * 0.8 && (
+            <p className={`text-xs ${size > MAX_DETAILS_CHARS ? "text-danger" : "text-warn"}`}>
+              {size.toLocaleString()} of {MAX_DETAILS_CHARS.toLocaleString()} characters used.
+            </p>
+          )}
+        </section>
+      ) : (
+        <>
+          <div>
+            <label htmlFor="doc-topic" className="label">
+              Topic
+            </label>
+            <textarea
+              id="doc-topic"
+              value={form.topic}
+              onChange={(e) => setForm({ ...form, topic: e.target.value })}
+              placeholder="What the document should cover. More context gives a better result."
+              rows={5}
+              className="field resize-none"
+              required
+            />
+          </div>
+          {shape && (
+            <div>
+              <p className="label">Key points to include <span className="font-normal text-ink-3">optional</span></p>
+              <DetailsFields fields={shape.fields} value={details} onChange={setDetails} disabled={generating} />
+            </div>
+          )}
+        </>
+      )}
 
       {/* Additional instructions */}
       <div>
@@ -257,10 +383,21 @@ export default function DocumentForm({ onGenerate, generating, token }: Props) {
         {uploadError && <p className="mt-2 text-xs text-danger">{uploadError}</p>}
       </div>
 
+      {problems.length > 0 && (
+        <div role="alert" className="rounded-control border border-danger/30 px-3 py-2 text-xs text-danger">
+          <p className="font-medium">Please fix:</p>
+          <ul className="mt-1 list-disc pl-4">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Submit */}
       <button
         type="submit"
-        disabled={generating || !form.title.trim() || !form.topic.trim()}
+        disabled={generating || !form.title.trim() || (!structured && !form.topic.trim())}
         className="btn-primary w-full py-3"
       >
         {generating ? (

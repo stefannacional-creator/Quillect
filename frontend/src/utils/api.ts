@@ -22,6 +22,8 @@ export interface GenerateRequest {
   style: string;
   additional_instructions?: string;
   reference_content?: string;
+  /** Structured answers for the document type (QUI-032). */
+  details?: Record<string, unknown>;
 }
 
 export interface AgentEvent {
