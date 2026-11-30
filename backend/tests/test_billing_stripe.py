@@ -11,7 +11,7 @@ import pytest
 import stripe
 
 from routes import account, billing
-from services import plans, stripe_service
+from services import plans
 
 A = "aaaaaaaa-0000-0000-0000-00000000000a"
 B = "bbbbbbbb-0000-0000-0000-00000000000b"
