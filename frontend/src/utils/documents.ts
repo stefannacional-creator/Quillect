@@ -17,6 +17,8 @@ export interface DocumentSummary {
   version: number;
   updated_at: string | null;
   pdf_template: string | null;
+  favorite: boolean;
+  tags: string[];
 }
 
 export interface DocumentDetail extends DocumentSummary {
@@ -35,10 +37,16 @@ export interface StorageUsage {
   max_documents: number;
 }
 
+export type SortKey = "newest" | "oldest" | "edited" | "title";
+
 export interface ListParams {
   q?: string;
   cursor?: string | null;
   limit?: number;
+  favorite?: boolean;
+  tags?: string[];
+  type?: string;
+  sort?: SortKey;
 }
 
 export function listDocuments(
@@ -50,6 +58,10 @@ export function listDocuments(
   if (params.q?.trim()) search.set("q", params.q.trim());
   if (params.cursor) search.set("cursor", params.cursor);
   if (params.limit) search.set("limit", String(params.limit));
+  if (params.favorite) search.set("favorite", "true");
+  if (params.type) search.set("type", params.type);
+  if (params.sort && params.sort !== "newest") search.set("sort", params.sort);
+  for (const tag of params.tags ?? []) search.append("tag", tag);
   const query: string = search.toString();
   return apiFetch<DocumentPage>(`/api/documents${query ? `?${query}` : ""}`, { token, signal });
 }
@@ -178,4 +190,28 @@ export function restoreVersion(
     method: "POST",
     body: { base_version: baseVersion },
   });
+}
+
+// ── library: favourites, tags, duplicate (QUI-037) ──────────────────────────
+
+export interface TagCount {
+  tag: string;
+  count: number;
+}
+
+export function listTags(token: string): Promise<TagCount[]> {
+  return apiFetch<TagCount[]>("/api/documents/tags", { token });
+}
+
+/** Change the favourite flag and/or the tags. Tags are cleaned by the server, so use what it returns. */
+export function updateDocument(
+  token: string,
+  id: string,
+  changes: { favorite?: boolean; tags?: string[] }
+): Promise<DocumentSummary> {
+  return apiFetch<DocumentSummary>(`/api/documents/${id}`, { token, method: "PATCH", body: changes });
+}
+
+export function duplicateDocument(token: string, id: string): Promise<DocumentSummary> {
+  return apiFetch<DocumentSummary>(`/api/documents/${id}/duplicate`, { token, method: "POST" });
 }

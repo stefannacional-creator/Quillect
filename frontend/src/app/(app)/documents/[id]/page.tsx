@@ -5,12 +5,13 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowLeft, Check, Copy, Download, Eye, History, Pencil, SquarePen, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, CopyPlus, Download, Eye, History, Pencil, SquarePen, Star, Trash2 } from "lucide-react";
 
 import { useApp } from "@/components/AppContext";
 import DocumentEditor from "@/components/editor/DocumentEditor";
 import VersionPanel from "@/components/editor/VersionPanel";
 import PdfPreview from "@/components/PdfPreview";
+import TagEditor from "@/components/documents/TagEditor";
 import Sheet from "@/components/Sheet";
 import Banner from "@/components/ui/Banner";
 import Dialog from "@/components/ui/Dialog";
@@ -19,6 +20,8 @@ import { ApiError } from "@/utils/apiClient";
 import {
   deleteDocument,
   downloadDocument,
+  duplicateDocument,
+  updateDocument,
   getDocument,
   renameDocument,
   type DocumentDetail,
@@ -136,6 +139,36 @@ export default function DocumentPage(): JSX.Element {
       setActionError(`Could not download the document. ${errorText(err)}`);
     } finally {
       setDownloading(null);
+    }
+  };
+
+  const toggleFavorite = async (): Promise<void> => {
+    if (!doc) return;
+    const next: boolean = !doc.favorite;
+    setDoc({ ...doc, favorite: next });
+    try {
+      await updateDocument(token, doc.id, { favorite: next });
+    } catch (err) {
+      setDoc((d) => (d ? { ...d, favorite: !next } : d));
+      setActionError(`Could not change the favourite. ${errorText(err)}`);
+    }
+  };
+
+  /** Throws on failure so the tag editor can show the server's reason next to the box. */
+  const changeTags = async (tags: string[]): Promise<void> => {
+    if (!doc) return;
+    const saved = await updateDocument(token, doc.id, { tags });
+    setDoc((d) => (d ? { ...d, tags: saved.tags } : d));
+  };
+
+  const duplicate = async (): Promise<void> => {
+    if (!doc) return;
+    setActionError(null);
+    try {
+      const copy = await duplicateDocument(token, doc.id);
+      router.push(`/documents/${copy.id}`);
+    } catch (err) {
+      setActionError(`Could not duplicate the document. ${errorText(err)}`);
     }
   };
 
@@ -271,6 +304,19 @@ export default function DocumentPage(): JSX.Element {
                 <History className="icon" strokeWidth={1.5} />
                 History
               </button>
+              <button
+                type="button"
+                className="btn-quiet"
+                aria-pressed={doc.favorite}
+                onClick={() => void toggleFavorite()}
+              >
+                <Star className={`icon ${doc.favorite ? "fill-current text-warn" : ""}`} strokeWidth={1.5} />
+                {doc.favorite ? "Favourite" : "Favourite?"}
+              </button>
+              <button type="button" className="btn-quiet" onClick={() => void duplicate()}>
+                <CopyPlus className="icon" strokeWidth={1.5} />
+                Duplicate
+              </button>
               <button type="button" className="btn-quiet" onClick={startRename}>
                 <Pencil className="icon" strokeWidth={1.5} />
                 Rename
@@ -333,6 +379,12 @@ export default function DocumentPage(): JSX.Element {
             </div>
           )}
         </div>
+
+        {!editingText && (
+          <div className="border-b border-line px-5 py-2.5">
+            <TagEditor tags={doc.tags} onChange={changeTags} />
+          </div>
+        )}
 
         {actionError && (
           <div className="px-5 pt-3">
