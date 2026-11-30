@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 import os
+from routes.account import router as account_router
 from routes.dashboard import router as dashboard_router
 from routes.documents import router as documents_router
 from routes.generate import router as generate_router
@@ -56,6 +57,7 @@ app.include_router(documents_router, prefix="/api/documents", tags=["documents"]
 app.include_router(storage_router, prefix="/api/storage", tags=["storage"])
 app.include_router(dashboard_router, prefix="/api/dashboard", tags=["dashboard"])
 app.include_router(settings_router, prefix="/api/settings", tags=["settings"])
+app.include_router(account_router, prefix="/api/account", tags=["account"])
 
 
 @app.get("/health")

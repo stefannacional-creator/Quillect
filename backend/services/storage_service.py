@@ -64,7 +64,7 @@ def _public(row: dict[str, Any]) -> dict[str, Any]:
     return {field: row.get(field) for field in PUBLIC_FIELDS}
 
 
-def _object_path(row: dict[str, Any]) -> str:
+def object_path(row: dict[str, Any]) -> str:
     # Rows saved before QUI-017 have no storage_path; their object sits at the bucket root.
     return str(row.get("storage_path") or row["file_name"])
 
@@ -252,9 +252,9 @@ def get_document(user_id: str, document_id: str) -> dict[str, Any]:
 
 def read_content(row: dict[str, Any]) -> str:
     try:
-        data = _get_client().storage.from_(BUCKET_NAME).download(_object_path(row))
+        data = _get_client().storage.from_(BUCKET_NAME).download(object_path(row))
     except Exception as exc:
-        logger.exception("Could not read object %s", _object_path(row))
+        logger.exception("Could not read object %s", object_path(row))
         raise StorageError("Could not read the document from storage.") from exc
     return bytes(data).decode("utf-8")
 
@@ -280,9 +280,9 @@ def delete_document(user_id: str, document_id: str) -> None:
     """Delete the stored file first, then the row. If the file cannot be deleted the row stays."""
     row = _get_row(user_id, document_id)
     try:
-        _get_client().storage.from_(BUCKET_NAME).remove([_object_path(row)])
+        _get_client().storage.from_(BUCKET_NAME).remove([object_path(row)])
     except Exception as exc:
-        logger.exception("Could not delete object %s", _object_path(row))
+        logger.exception("Could not delete object %s", object_path(row))
         raise StorageError("Could not delete the document from storage.") from exc
     _get_client().table(TABLE_NAME).delete().eq("user_id", str(user_id)).eq(
         "id", str(document_id)

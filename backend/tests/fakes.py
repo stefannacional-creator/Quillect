@@ -47,8 +47,9 @@ class FakeTable:
         self._op = "select"
         self._payload: Any = None
         self._filters: list[Callable[[dict], bool]] = []
-        self._order: tuple[str, bool] | None = None
+        self._orders: list[tuple[str, bool]] = []
         self._limit: int | None = None
+        self._range: tuple[int, int] | None = None
         self._on_conflict: str | None = None
         self._ignore_duplicates = False
 
@@ -103,7 +104,12 @@ class FakeTable:
         return self
 
     def order(self, column: str, desc: bool = False) -> "FakeTable":
-        self._order = (column, desc)
+        self._orders.append((column, desc))
+        return self
+
+    def range(self, start: int, end: int) -> "FakeTable":
+        """Rows start..end inclusive, after ordering (PostgREST offset paging)."""
+        self._range = (start, end)
         return self
 
     def limit(self, count: int) -> "FakeTable":
@@ -118,9 +124,10 @@ class FakeTable:
         matched = [r for r in self._store if all(f(r) for f in self._filters)]
 
         if self._op == "select":
-            if self._order:
-                column, desc = self._order
+            for column, desc in reversed(self._orders):  # stable sorts: last key first
                 matched.sort(key=lambda r: (r.get(column) is None, r.get(column)), reverse=desc)
+            if self._range is not None:
+                matched = matched[self._range[0] : self._range[1] + 1]
             if self._limit is not None:
                 matched = matched[: self._limit]
             return Result([dict(r) for r in matched])
@@ -192,13 +199,17 @@ class FakeBucket:
         self._check("move")
         self.objects[destination] = self.objects.pop(source)
 
-    def list(self, path: str = "") -> list[dict]:
+    def list(self, path: str = "", options: dict | None = None) -> list[dict]:
+        self._check("list")
         prefix = path.rstrip("/") + "/" if path else ""
-        return [
+        names = [
             {"name": name[len(prefix):]}
-            for name in self.objects
+            for name in sorted(self.objects)
             if name.startswith(prefix) and "/" not in name[len(prefix):]
         ]
+        options = options or {}
+        offset = int(options.get("offset", 0))
+        return names[offset : offset + int(options.get("limit", 100))]
 
 
 class FakeStorage:
@@ -238,10 +249,27 @@ def _daily_usage_view(db: "FakeSupabase") -> list[dict]:
     return list(days.values())
 
 
+class FakeAuthAdmin:
+    def __init__(self) -> None:
+        self.deleted: list[str] = []
+        self.fail = False
+
+    def delete_user(self, user_id: str) -> None:
+        if self.fail:
+            raise RuntimeError("simulated auth failure")
+        self.deleted.append(user_id)
+
+
+class FakeAuth:
+    def __init__(self) -> None:
+        self.admin = FakeAuthAdmin()
+
+
 class FakeSupabase:
     """Quacks like supabase.Client for table queries and storage."""
 
     def __init__(self) -> None:
+        self.auth = FakeAuth()
         self.queries: list[str] = []  # table names, one entry per query started
         self.views = {"user_storage_usage": _storage_usage_view,
                       "user_daily_usage": _daily_usage_view}
@@ -254,6 +282,7 @@ class FakeSupabase:
         return FakeTable(self, name)
 
     def reset(self) -> None:
+        self.auth = FakeAuth()
         self.queries.clear()
         self.tables.clear()
         self.fail_tables.clear()

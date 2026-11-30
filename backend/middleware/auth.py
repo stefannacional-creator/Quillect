@@ -14,7 +14,10 @@ Usage:
 
 from __future__ import annotations
 
+import base64
+import json
 import os
+from datetime import datetime, timezone
 from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, status
@@ -79,3 +82,27 @@ async def verify_token(
 # ---------------------------------------------------------------------------
 
 CurrentUser = Annotated[Any, Depends(verify_token)]
+
+
+def last_sign_in(token: str) -> datetime | None:
+    """When the user last signed in, read from the claims of their access token.
+
+    Only call this with a token that verify_token has already accepted: the signature is not
+    checked again here. Prefers `amr` (the time each sign-in method was used, which survives
+    token refreshes) and falls back to `iat` (when this token was issued, which a refresh
+    renews, so it is a weaker signal). Returns None if the token has neither.
+    """
+    try:
+        payload_part: str = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(payload_part + "=" * (-len(payload_part) % 4)))
+    except Exception:
+        return None
+    stamps = [
+        entry.get("timestamp")
+        for entry in claims.get("amr", [])
+        if isinstance(entry, dict) and isinstance(entry.get("timestamp"), (int, float))
+    ]
+    seconds = max(stamps) if stamps else claims.get("iat")
+    if not isinstance(seconds, (int, float)):
+        return None
+    return datetime.fromtimestamp(seconds, tz=timezone.utc)
