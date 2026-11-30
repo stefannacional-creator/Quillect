@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 import os
+from routes.documents import router as documents_router
 from routes.generate import router as generate_router
 from routes.upload import router as upload_router
 from routes.usage import router as usage_router
@@ -41,13 +42,14 @@ app.add_middleware(
         os.getenv("FRONTEND_URL", ""),
     ],
     allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
 )
 
 app.include_router(generate_router, prefix="/api/generate", tags=["generate"])
 app.include_router(upload_router, prefix="/api/upload-reference", tags=["upload"])
 app.include_router(usage_router, prefix="/api/usage", tags=["usage"])
+app.include_router(documents_router, prefix="/api/documents", tags=["documents"])
 
 
 @app.get("/health")

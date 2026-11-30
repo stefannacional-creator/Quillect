@@ -26,6 +26,11 @@ _stub.Client = FakeSupabase  # type: ignore[attr-defined]
 _stub.create_client = lambda *_args, **_kwargs: FAKE_DB  # type: ignore[attr-defined]
 sys.modules["supabase"] = _stub
 
+# xhtml2pdf is heavy and needs system libraries; tests only need to know a PDF was requested.
+_pdf = types.ModuleType("services.pdf_service")
+_pdf.markdown_to_pdf = lambda markdown: b"%PDF-fake:" + markdown.encode("utf-8")  # type: ignore[attr-defined]
+sys.modules["services.pdf_service"] = _pdf
+
 
 @pytest.fixture
 def db() -> FakeSupabase:

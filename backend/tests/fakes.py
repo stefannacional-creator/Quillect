@@ -95,6 +95,12 @@ class FakeTable:
         self._filters.append(lambda r: bool(regex.fullmatch(str(r.get(column, "")))))
         return self
 
+    def is_(self, column: str, value: str) -> "FakeTable":
+        """PostgREST `is`: only the 'null' form is supported."""
+        assert value == "null"
+        self._filters.append(lambda r: r.get(column) is None)
+        return self
+
     def order(self, column: str, desc: bool = False) -> "FakeTable":
         self._order = (column, desc)
         return self
