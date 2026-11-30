@@ -16,51 +16,6 @@ import Wordmark from "@/components/Wordmark";
 import Banner from "@/components/ui/Banner";
 
 // ---------------------------------------------------------------------------
-// A typeset sample of what the product produces. Pure markup, no real data.
-// ---------------------------------------------------------------------------
-
-function SampleSheet(): JSX.Element {
-  return (
-    <div
-      aria-hidden
-      className="mx-auto w-full max-w-[560px] rounded-t-card border border-b-0 border-line bg-paper px-12 pt-12 font-serif"
-    >
-      <p className="font-sans text-xs text-ink-3">Business report</p>
-      <h2 className="mt-2 text-3xl font-medium leading-10 tracking-tight text-ink">
-        Q3 performance analysis
-      </h2>
-      <h3 className="mt-8 text-xl font-medium text-ink">Executive summary</h3>
-      <p className="mt-3 text-base leading-7 text-ink-2">
-        Revenue grew 12% quarter over quarter, driven by enterprise renewals. Costs stayed
-        flat, which widened the operating margin to 31%.
-      </p>
-      <table className="mt-6 w-full border-collapse font-sans text-sm tabular-nums">
-        <thead>
-          <tr className="text-left text-ink-2">
-            <th className="border-b border-line-strong py-2 font-medium">Metric</th>
-            <th className="border-b border-line-strong py-2 text-right font-medium">Q2</th>
-            <th className="border-b border-line-strong py-2 text-right font-medium">Q3</th>
-          </tr>
-        </thead>
-        <tbody className="text-ink">
-          <tr>
-            <td className="border-b border-line py-2">Revenue</td>
-            <td className="border-b border-line py-2 text-right">$1.20M</td>
-            <td className="border-b border-line py-2 text-right">$1.34M</td>
-          </tr>
-          <tr>
-            <td className="border-b border-line py-2">Churn</td>
-            <td className="border-b border-line py-2 text-right">3.1%</td>
-            <td className="border-b border-line py-2 text-right">2.4%</td>
-          </tr>
-        </tbody>
-      </table>
-      <div className="h-24" />
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
@@ -148,31 +103,21 @@ export default function AuthForm({ notice, initialMode = "sign_in" }: AuthFormPr
   const buttonLabel: string = String(isSignIn ? "Sign in" : "Create account");
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
-      {/* Left: what the product does, and a sample of its output */}
-      <section className="hidden flex-col justify-between overflow-hidden px-12 pt-12 lg:flex">
-        <div>
-          <Link href="/" aria-label="Quillect home" className="inline-block rounded-control">
+    <div className="flex min-h-screen flex-col bg-canvas">
+      {/* The same top bar as the signed-in app, so signing in feels like the same product */}
+      <header className="shrink-0 border-b border-line bg-paper">
+        <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-4 px-6">
+          <Link href="/" aria-label="Quillect home" className="rounded-control">
             <Wordmark />
           </Link>
-          <h1 className="mt-16 max-w-xl font-serif text-5xl font-medium leading-[56px] tracking-tight text-ink">
-            Write the brief. Get the finished document.
-          </h1>
-          <p className="mt-6 max-w-md text-base leading-7 text-ink-2">
-            Quillect plans the outline, writes each section and compiles a PDF you can
-            download.
-          </p>
+          <Link href="/" className="text-sm text-ink-2 transition-colors duration-200 hover:text-ink">
+            Back to home
+          </Link>
         </div>
-        <SampleSheet />
-      </section>
+      </header>
 
-      {/* Right: the form */}
-      <main className="flex items-center justify-center border-line bg-paper px-6 py-12 lg:border-l">
-        <div className="w-full max-w-sm">
-          <Link href="/" aria-label="Quillect home" className="mb-12 inline-block rounded-control lg:hidden">
-            <Wordmark />
-          </Link>
-
+      <main className="flex flex-1 items-start justify-center px-4 py-10 sm:px-6 sm:py-16">
+        <div className="card w-full max-w-md p-6 sm:p-8">
           {notice && (
             <div className="mb-8">
               <Banner>{notice}</Banner>
