@@ -7,12 +7,17 @@ and persists usage rows to Supabase for cost reporting.
 
 from __future__ import annotations
 
+import logging
 import os
 from datetime import datetime, timezone
 from typing import Final
 
 from fastapi import HTTPException, status
 from supabase import Client, create_client
+
+from services.plans import Entitlements, resolve_entitlements
+
+logger: logging.Logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Cost table — (provider, model) → (input_usd_per_1k, output_usd_per_1k)
@@ -27,7 +32,6 @@ COST_PER_1K_TOKENS: Final[dict[tuple[str, str], tuple[float, float]]] = {
     ("xai",  "grok-3"):                   (float(0.00300), float(0.01500)),
 }
 
-DEFAULT_MONTHLY_QUOTA: Final[int] = int(200_000)
 _DEFAULT_RATE: Final[tuple[float, float]] = (float(0.00059), float(0.00079))
 
 # ---------------------------------------------------------------------------
@@ -76,19 +80,28 @@ class BillingService:
         total: int = int(sum(row["total_tokens"] for row in (result.data or [])))
         return total
 
-    def get_quota(self, user_id: str) -> int:
-        """Return the user's monthly token quota; falls back to the free-tier default."""
+    def get_entitlements(self, user_id: str) -> Entitlements:
+        """Return what the user may do: plan, status and token / document / storage limits.
+
+        This is the only place that reads user_plans for limits. A user without a row (an
+        account created before the sign-up trigger existed) gets the free plan and a row.
+        """
         client: Client = _supabase_client
         result = (
             client.table("user_plans")
-            .select("monthly_token_quota")
+            .select("plan, status, monthly_token_quota, current_period_end")
             .eq("user_id", str(user_id))
-            .maybe_single()
+            .limit(1)
             .execute()
         )
-        if result.data:
-            return int(result.data["monthly_token_quota"])
-        return int(DEFAULT_MONTHLY_QUOTA)
+        rows: list[dict] = list(result.data or [])
+        if not rows:
+            self._create_free_plan(user_id)
+        return resolve_entitlements(rows[0] if rows else None)
+
+    def get_quota(self, user_id: str) -> int:
+        """Return the user's monthly token quota (plan default, or their override)."""
+        return int(self.get_entitlements(user_id).monthly_tokens)
 
     def check_quota(self, user_id: str) -> None:
         """Raise HTTP 402 if the user has exhausted their monthly token quota."""
@@ -146,15 +159,25 @@ class BillingService:
         rows: list[dict] = list(result.data or [])
         used: int = int(sum(row["total_tokens"] for row in rows))
         cost: float = float(sum(float(row["estimated_cost_usd"]) for row in rows))
-        quota: int = int(self.get_quota(user_id))
+        entitlements: Entitlements = self.get_entitlements(user_id)
 
         return {
             "used": int(used),
-            "quota": int(quota),
+            "quota": int(entitlements.monthly_tokens),
             "cost_usd": round(float(cost), 6),
+            "plan": {"id": entitlements.plan_id, "name": entitlements.plan_name},
         }
 
     # --- private ---
+
+    def _create_free_plan(self, user_id: str) -> None:
+        """Insert a free plan row for a user who has none. Never fails the request."""
+        try:
+            _supabase_client.table("user_plans").upsert(
+                {"user_id": str(user_id)}, on_conflict="user_id", ignore_duplicates=True
+            ).execute()
+        except Exception:
+            logger.exception("Could not create a free plan row for user %s", user_id)
 
     def _cost_rate(self) -> tuple[float, float]:
         """Look up the per-1k-token cost for the configured provider/model."""

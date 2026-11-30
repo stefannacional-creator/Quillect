@@ -22,7 +22,7 @@ concurrency:
 jobs:
   # ── Stage 1: lint (parallel) ────────────────────────────────────────────────
   lint-backend:
-    name: Lint backend
+    name: Lint and test backend
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,6 +31,9 @@ jobs:
 
       - name: Lint
         run: bash scripts/lint.sh backend
+
+      - name: Test
+        run: bash scripts/test.sh
 
   lint-frontend:
     name: Lint frontend
