@@ -13,17 +13,17 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        canvas: "#f4f4f2", // page background
+        canvas: "#f7f6f3", // page background
         paper: "#ffffff", // raised surfaces and the document sheet
-        sunken: "#ebebe8", // the desk behind the sheet, code, table headers
-        line: "rgb(28 28 26 / 0.1)", // hairlines
-        "line-strong": "rgb(28 28 26 / 0.24)", // input borders
-        ink: "#1c1c1a", // primary text
-        "ink-2": "#55554f", // secondary text
-        "ink-3": "#73736d", // muted text (4.5:1 on paper)
-        accent: "#c2410c", // editor's red: focus, live state, one number that matters
-        danger: "#a61b1b",
-        ok: "#2f6b3f",
+        sunken: "#eceae5", // the desk behind the sheet, code, table headers
+        line: "rgb(20 33 61 / 0.1)", // hairlines
+        "line-strong": "rgb(20 33 61 / 0.24)", // input borders
+        ink: "#14213d", // primary text
+        "ink-2": "#4b5468", // secondary text
+        "ink-3": "#667085", // muted text (4.5:1 on paper)
+        accent: "#28479f", // scholar blue: focus, live state, links, the one thing that matters
+        danger: "#b42318",
+        ok: "#2f7d5b",
         warn: "#8a5a00",
       },
       fontFamily: {

@@ -8,7 +8,7 @@ export function QuillectMark({ className = "h-6 w-6", tone = "dark" }: { classNa
     <svg viewBox="7 -1 248 248" className={className} aria-hidden>
       {/* tail first, ring on top: only the stroke leaving the letter shows red */}
       <path
-        className="fill-accent"
+        className="fill-[#c2410c]" /* the logo keeps its own red, whatever the interface accent is */
         d="M146 158C176 174 208 192 246 200C210 236 164 232 130 190Z"
       />
       <path
