@@ -16,51 +16,6 @@ import Wordmark from "@/components/Wordmark";
 import Banner from "@/components/ui/Banner";
 
 // ---------------------------------------------------------------------------
-// A typeset sample of what the product produces, on frosted glass. Pure markup, no real data.
-// ---------------------------------------------------------------------------
-
-function SampleSheet(): JSX.Element {
-  return (
-    <div
-      aria-hidden
-      className="mx-auto w-full max-w-[560px] rounded-t-card border border-b-0 border-line bg-white/90 px-12 pt-12 font-serif supports-[backdrop-filter]:bg-white/70 supports-[backdrop-filter]:backdrop-blur-md"
-    >
-      <p className="font-sans text-xs text-ink-3">Business report</p>
-      <h2 className="mt-2 text-3xl font-medium leading-10 tracking-tight text-ink">
-        Q3 performance analysis
-      </h2>
-      <h3 className="mt-8 text-xl font-medium text-ink">Executive summary</h3>
-      <p className="mt-3 text-base leading-7 text-ink-2">
-        Revenue grew 12% quarter over quarter, driven by enterprise renewals. Costs stayed
-        flat, which widened the operating margin to 31%.
-      </p>
-      <table className="mt-6 w-full border-collapse font-sans text-sm tabular-nums">
-        <thead>
-          <tr className="text-left text-ink-2">
-            <th className="border-b border-line-strong py-2 font-medium">Metric</th>
-            <th className="border-b border-line-strong py-2 text-right font-medium">Q2</th>
-            <th className="border-b border-line-strong py-2 text-right font-medium">Q3</th>
-          </tr>
-        </thead>
-        <tbody className="text-ink">
-          <tr>
-            <td className="border-b border-line py-2">Revenue</td>
-            <td className="border-b border-line py-2 text-right">$1.20M</td>
-            <td className="border-b border-line py-2 text-right">$1.34M</td>
-          </tr>
-          <tr>
-            <td className="border-b border-line py-2">Churn</td>
-            <td className="border-b border-line py-2 text-right">3.1%</td>
-            <td className="border-b border-line py-2 text-right">2.4%</td>
-          </tr>
-        </tbody>
-      </table>
-      <div className="h-24" />
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
@@ -149,53 +104,90 @@ export default function AuthForm({ notice, initialMode = "sign_in" }: AuthFormPr
   const buttonLabel: string = String(isSignIn ? "Sign in" : "Create account");
 
   return (
-    <div className="relative isolate min-h-screen overflow-hidden bg-canvas">
-      {/* One faint glow so the glass has something to catch. Decorative only. */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute -right-24 top-[12%] h-[26rem] w-[26rem] rounded-full bg-accent/10 blur-3xl" />
-      </div>
+    <div className="grid min-h-screen bg-paper lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      {/* Left: a quiet dark panel with the product in three lines */}
+      <aside className="relative hidden flex-col justify-between bg-ink px-14 py-12 text-paper lg:flex">
+        <Link href="/" aria-label="Quillect home" className="reveal inline-block w-fit rounded-control">
+          <Wordmark tone="light" />
+        </Link>
 
-      <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,540px)]">
-        {/* Left: what the product does, and a sample of its output */}
-        <section className="hidden flex-col justify-between overflow-hidden px-12 pt-12 lg:flex">
-          <div>
-            <Link href="/" aria-label="Quillect home" className="inline-block rounded-control">
-              <Wordmark />
-            </Link>
-            <h1 className="mt-16 max-w-xl font-serif text-5xl font-medium leading-[56px] tracking-tight text-ink">
-              Write the brief. Get the finished document.
-            </h1>
-            <p className="mt-6 max-w-md text-base leading-7 text-ink-2">
-              Quillect plans the outline, writes each section, and lets you edit it and download a PDF.
-            </p>
-          </div>
-          <SampleSheet />
-        </section>
+        <div>
+          <h1 className="reveal max-w-md font-serif text-[2.75rem] font-medium leading-[1.1] tracking-tight" style={{ ["--d" as string]: "80ms" }}>
+            Write the brief.
+            <br />
+            Get the finished document.
+          </h1>
+          <ul className="mt-12 max-w-sm divide-y divide-paper/15 border-y border-paper/15">
+            {[
+              "It plans the outline, then writes each section",
+              "Edit, rewrite and keep every version",
+              "Preview the PDF, download it or a Word file",
+            ].map((line, i) => (
+              <li key={line} className="reveal py-4 text-[15px] leading-6 text-paper/75" style={{ ["--d" as string]: `${220 + i * 90}ms` }}>
+                {line}
+              </li>
+            ))}
+          </ul>
+        </div>
 
-        {/* Right: the form, on frosted glass */}
-        <main className="flex items-center justify-center px-5 py-10 sm:px-8 sm:py-12">
-          <div className="w-full max-w-sm">
-            <Link href="/" aria-label="Quillect home" className="mb-10 inline-block rounded-control lg:hidden">
-              <Wordmark />
-            </Link>
+        <p className="reveal text-xs text-paper/50" style={{ ["--d" as string]: "560ms" }}>
+          <Link href="/privacy" className="hover:text-paper">Privacy</Link>
+          <span aria-hidden className="mx-2">·</span>
+          <Link href="/terms" className="hover:text-paper">Terms</Link>
+        </p>
+      </aside>
 
+      {/* Right: the form */}
+      <main className="relative flex flex-col px-6 pb-12 pt-6 sm:px-10">
+        <div className="flex items-center justify-between">
+          <Link href="/" aria-label="Quillect home" className="rounded-control lg:invisible">
+            <Wordmark />
+          </Link>
+          <Link href="/" className="text-sm text-ink-2 transition-colors duration-200 hover:text-ink">
+            Back to home
+          </Link>
+        </div>
+
+        <div className="flex flex-1 items-start justify-center pb-10 pt-[10vh]">
+          <div className="reveal w-full max-w-[22rem]">
             {notice && (
               <div className="mb-6">
                 <Banner>{notice}</Banner>
               </div>
             )}
 
-            <div className="rounded-card border border-line bg-white/90 p-6 shadow-sm supports-[backdrop-filter]:bg-white/70 supports-[backdrop-filter]:backdrop-blur-md sm:p-8">
-              <h2 className="font-serif text-3xl font-medium tracking-tight text-ink">
+            {/* Sign in / Create account: a switch with a sliding marker */}
+            <div role="group" aria-label="Sign in or create an account" className="relative grid grid-cols-2 rounded-control bg-sunken p-1 text-sm font-medium">
+              <span
+                aria-hidden
+                className={`absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-[8px] bg-paper shadow-sm transition-transform duration-300 ease-out ${
+                  isSignIn ? "translate-x-0" : "translate-x-full"
+                }`}
+              />
+              {(["sign_in", "sign_up"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={mode === m}
+                  onClick={() => (mode === m ? undefined : toggleMode())}
+                  className={`relative z-10 py-2 transition-colors duration-200 ${mode === m ? "text-ink" : "text-ink-3 hover:text-ink-2"}`}
+                >
+                  {m === "sign_in" ? "Sign in" : "Create account"}
+                </button>
+              ))}
+            </div>
+
+            <div key={mode} className="reveal">
+              <h2 className="mt-8 font-serif text-[2rem] font-medium leading-tight tracking-tight text-ink">
                 {isSignIn ? "Welcome back" : "Create your account"}
               </h2>
-              <p className="mb-7 mt-2 text-sm leading-6 text-ink-2">
+              <p className="mt-2 text-[15px] leading-6 text-ink-2">
                 {isSignIn
                   ? "Sign in to generate, edit and save your documents."
                   : "Free to start. Your documents are saved to your account."}
               </p>
 
-              <form onSubmit={handleSubmit} className="space-y-5">
+              <form onSubmit={handleSubmit} className="mt-8 space-y-5">
                 {/* Email */}
                 <div>
                   <label htmlFor="email" className="label">
@@ -208,7 +200,7 @@ export default function AuthForm({ notice, initialMode = "sign_in" }: AuthFormPr
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(String(e.target.value))}
-                    className="field py-3"
+                    className="field h-12 px-4 text-base"
                     placeholder="you@example.com"
                   />
                 </div>
@@ -226,7 +218,7 @@ export default function AuthForm({ notice, initialMode = "sign_in" }: AuthFormPr
                       autoComplete={isSignIn ? "current-password" : "new-password"}
                       value={password}
                       onChange={(e) => setPassword(String(e.target.value))}
-                      className="field py-3 pr-12"
+                      className="field h-12 px-4 pr-12 text-base"
                     />
                     <button
                       type="button"
@@ -246,26 +238,20 @@ export default function AuthForm({ notice, initialMode = "sign_in" }: AuthFormPr
 
                 {/* Error */}
                 {error && (
-                  <p
-                    role="alert"
-                    className="rounded-control border border-danger/30 bg-white/60 px-3 py-2 text-sm text-danger"
-                  >
+                  <p role="alert" className="rounded-control border border-danger/30 px-3 py-2 text-sm text-danger">
                     {error}
                   </p>
                 )}
 
                 {/* Success message */}
                 {message && (
-                  <p
-                    role="status"
-                    className="rounded-control border border-ok/30 bg-white/60 px-3 py-2 text-sm text-ok"
-                  >
+                  <p role="status" className="rounded-control border border-ok/30 px-3 py-2 text-sm text-ok">
                     {message}
                   </p>
                 )}
 
                 {/* Submit */}
-                <button type="submit" disabled={loading} className="btn-primary w-full py-3.5 text-base">
+                <button type="submit" disabled={loading} className="btn-primary h-12 w-full text-base">
                   {loading ? (
                     <>
                       <Loader2 className="icon animate-spin" strokeWidth={1.5} />
@@ -278,7 +264,7 @@ export default function AuthForm({ notice, initialMode = "sign_in" }: AuthFormPr
               </form>
 
               {!isSignIn && (
-                <p className="mt-4 text-xs leading-5 text-ink-3">
+                <p className="mt-5 text-xs leading-5 text-ink-3">
                   By creating an account you agree to the{" "}
                   <Link href="/terms" className="underline underline-offset-2 hover:text-ink">
                     Terms
@@ -290,27 +276,15 @@ export default function AuthForm({ notice, initialMode = "sign_in" }: AuthFormPr
                   .
                 </p>
               )}
-
-              {/* Toggle mode */}
-              <p className="mt-6 border-t border-line pt-5 text-sm text-ink-2">
-                {isSignIn ? "No account yet?" : "Already have an account?"}
-                <button
-                  type="button"
-                  onClick={toggleMode}
-                  className="ml-2 font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors duration-150 hover:decoration-accent"
-                >
-                  {isSignIn ? "Create one" : "Sign in"}
-                </button>
-              </p>
             </div>
 
-            <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-ink-3">
+            <p className="mt-8 flex items-start gap-2 text-xs leading-5 text-ink-3">
               <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden />
               Your documents are private to your account. Export or delete them any time from Settings.
             </p>
           </div>
-        </main>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }
